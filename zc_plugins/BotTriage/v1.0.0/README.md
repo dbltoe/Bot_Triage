@@ -13,7 +13,7 @@ Bot Triage stops fake-cart and flood bots before they cost your store anything. 
 - **Whitelist and block list.** Your own addresses are never counted. Known bad ones are always refused, and the admin page prints them as .htaccess lines so the web server can refuse them for free.
 - **Cart guards.** On Zen Cart 1.5.8 through 2.2.0 it adds the buy_now referer check that Zen Cart has had built in since 2.2.1. There's also an optional limit on how many different products a guest can put in a cart.
 - **Signup rules against bogus accounts.** New accounts from hosting, datacenter and VPN networks are refused, with a daily cap per address and per network. Every attempt is recorded, and a Suspect Accounts list lets you export and remove the fakes.
-- **Works with AbuseIPDB.** Bot Triage is the companion AbuseIPDB looks for. AbuseIPDB skips its paid lookups for visitors Bot Triage has already handled and shows them with a gray "Deferred" badge in Who's Online. Optionally, Bot Triage can report confirmed abusers back to AbuseIPDB.
+- **Works with AbuseIPDB.** Bot Triage is the companion AbuseIPDB looks for. AbuseIPDB skips its lookups (which count against your AbuseIPDB daily quota) for visitors Bot Triage has already handled and shows them with a gray "Deferred" badge in Who's Online. Optionally, Bot Triage can report confirmed abusers back to AbuseIPDB.
 - **Watch mode first.** Bot Triage installs in Watch mode: it records what it would refuse and refuses nothing. Look at the Activity tab for a few days, then switch to Enforce.
 
 ## What It Doesn't Do

@@ -16,3 +16,7 @@ spikes            export-ignore
 tools             export-ignore
 SCOPE.md          export-ignore
 SPIKES.md         export-ignore
+
+# Drafts for the Plugins Library and the forum: kept in git, never in a release.
+docs/PLUGIN_LIBRARY_LISTING.md export-ignore
+docs/SUPPORT_THREAD.md         export-ignore

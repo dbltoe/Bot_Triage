@@ -1,0 +1,126 @@
+# Configuring Bot Triage
+
+Everything is under **Configuration > Bot Triage**. The admin page, **Tools > Bot Triage**, shows what Bot Triage is doing.
+
+## How a Request Is Checked
+
+Every storefront request that runs Zen Cart (pages, `ajax.php`, and anything else that loads Zen Cart's `application_top.php`) is checked before Zen Cart starts a session. Images, stylesheets and scripts are served by the web server and never reach Bot Triage. The admin is never checked.
+
+In order:
+
+1. A visitor who passed the human check recently goes straight through.
+2. An address on the **Whitelist** goes straight through.
+3. An address on the **Block List** is refused.
+4. Google, Bing, Apple and DuckDuckGo go straight through, recognized by the address lists those companies publish. A browser name alone never gets anyone through.
+5. Everything else is counted. An address over a limit, or already banned, is refused or sent to the human check.
+
+In watch mode, steps 3 and 5 only record what they would have done.
+
+## Settings
+
+### Switches
+
+| Setting | Default | Notes |
+|---|---|---|
+| Enable Bot Triage? | true | false switches every check off without uninstalling. Your lists and records are kept. |
+| Mode | watch | watch records what would be refused and refuses nothing. enforce refuses (or sends to the human check) for real. Signup rules follow the same mode. |
+
+### The Visitor's Address
+
+| Setting | Default | Notes |
+|---|---|---|
+| Proxy in Front of This Store | none | none: forwarded address headers are never believed, and Bot Triage removes them so nothing else in the store is fooled by them either. cloudflare: believed only when the request comes from Cloudflare's published addresses (shipped with the plugin). custom: believed only from the addresses below. |
+| Custom Proxy Addresses | (empty) | For custom. Addresses or CIDR ranges of your proxies or load balancers, separated by commas or new lines. |
+
+Choosing cloudflare on a store that isn't behind Cloudflare does no harm: no request comes from Cloudflare's addresses, so no forwarded header is believed. Choosing none on a store that is behind Cloudflare is the mistake to avoid: every visitor then looks like a Cloudflare address, and busy Cloudflare addresses cross the limits. The Status tab shows your address as Bot Triage sees it; it should be your own.
+
+### Limits
+
+| Setting | Default | Notes |
+|---|---|---|
+| Burst Limit (Requests in 10 Seconds) | 20 | Page requests one address may make in any 10 seconds. |
+| Minute Limit (Requests per Minute) | 60 | Page requests one address may make in any minute. |
+| Ajax Limit (ajax.php Calls in 10 Seconds) | 60 | `ajax.php` calls have their own limit and never count toward the two above. |
+| Ban Length (Minutes) | 30 | How long an address that crosses a limit is refused or sent to the human check. |
+| When a Limit Is Crossed | challenge | challenge shows Cloudflare Turnstile's human check when the free Cloudflare Turnstile plugin is installed, switched on and has its keys. Without it, the visitor is refused instead. refuse always refuses. |
+| Human Check Lasts (Minutes) | 30 | After passing the check, a visitor isn't counted or checked again for this long. |
+
+The defaults come from a week of a real store's traffic. The busiest real buyer made 11 page requests in 10 seconds and 20 in a minute; with instant search and One Page Checkout, the busiest shopper made 36 `ajax.php` calls in 10 seconds. Googlebot's busiest minute was 17 requests, and it's exempt anyway. The limits caught AI crawlers and scrapers (some at 120 requests a minute) and no shoppers.
+
+A refused visitor gets a short "Too Many Requests" page with HTTP status 429 and a Retry-After header, which well-behaved crawlers respect. IPv6 visitors are counted per /64 network, because one IPv6 device can use many addresses in its /64.
+
+**Raise a limit** if an office, school or mobile network where many people share one address shows up in the Activity tab. **Lower one** only if bots are getting through below it; the Activity tab's "would_refuse" lines in watch mode show what a lower limit would catch.
+
+### Lists
+
+| Setting | Default | Notes |
+|---|---|---|
+| Whitelist | (empty) | Never counted, checked or refused: your own office, an uptime monitor, a payment processor's callback addresses if they ever show up in the Activity tab. |
+| Block List | (empty) | Always refused, in enforce mode. |
+
+Both take single addresses or CIDR ranges (IPv4 and IPv6), separated by commas or new lines. They're easier to edit on the Lists tab of Tools > Bot Triage, which tells you about any entry it couldn't read and prints the block list as `.htaccess` lines.
+
+**The `.htaccess` lines** let the web server refuse those addresses before PHP even starts, which costs nothing. The first form (`<RequireAll>` with `Require not ip`) is Apache 2.4's own, and LiteSpeed honors it. The second (`Order` / `Deny from`) is the older Apache form, for servers that need it. Paste one form, not both, into your store's root `.htaccess`. Bot Triage never edits `.htaccess` itself. On nginx, use `deny` lines in the server configuration instead. Bot Triage's own block list keeps working whatever the web server does.
+
+### Cart Guards
+
+| Setting | Default | Notes |
+|---|---|---|
+| Buy Now Referer Guard (Zen Cart Before 2.2.1) | true | On Zen Cart 1.5.8 through 2.2.0, refuses `buy_now` links that don't come from your own pages. Bots use those links to fill carts without loading a product page. Zen Cart has done this itself since 2.2.1, so the setting does nothing there. |
+| Guest Cart Line Limit | 0 | A guest whose cart already holds this many different products is sent to the login page, with a message, before adding another. 0 is off. Changing the quantity of something already in the cart is always allowed, and logged-in customers are never limited. |
+
+### Signups
+
+| Setting | Default | Notes |
+|---|---|---|
+| Signups From Hosting Networks | refuse | refuse: new accounts from hosting, datacenter and VPN networks are refused, in enforce mode. Browsing, guest checkout and logging in from those networks are never affected. off: not checked. |
+| Signups per Address per Day | 3 | New accounts one address may open in 24 hours. 0 is no limit. |
+| Signups per Network per Day | 10 | New accounts one network (IPv4 /24, IPv6 /48) may open in 24 hours. 0 is no limit. |
+
+These rules check every form that creates an account: the Create Account page, the Login page's new-customer form, and One Page Checkout's account-registration form. A refused signup creates no account and sends no welcome email; the visitor sees a message asking them to turn off their VPN or try again tomorrow. Every attempt, allowed or refused, is listed on the Signups tab.
+
+**Hosting networks** are recognized by a list shipped with the plugin: about 980 hosting, cloud and VPN providers, with mobile and home internet providers kept out on purpose. When the AbuseIPDB plugin is installed with an API key, Bot Triage can also ask AbuseIPDB (next section).
+
+**Suspect Accounts** (Tools > Bot Triage) lists accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over a cap while Bot Triage was watching. Tick the ones you want and click **Export Selected**, or **Export and Remove Selected**. Removing always saves a CSV of those accounts to your logs folder first, and skips any account that has placed an order since the list was drawn. Bot Triage only knows about signups made while it was installed.
+
+### AbuseIPDB
+
+| Setting | Default | Notes |
+|---|---|---|
+| Use AbuseIPDB for the Network Check | true | When the AbuseIPDB plugin is installed with an API key, a signup attempt also asks AbuseIPDB whether the address is a datacenter. One lookup per signup attempt, cached for 7 days. Never used for ordinary page requests. |
+| Report Abusers to AbuseIPDB | false | Reports confirmed abusers to AbuseIPDB with your key, as "Bad Web Bot". |
+| AbuseIPDB Reports per Day | 100 | The most reports sent in 24 hours, so reports never use up your AbuseIPDB quota. |
+
+A report goes out only when all of these are true:
+
+- Mode is enforce.
+- The address came from a trusted source: a direct connection, or a proxy you've set. A forwarded header Bot Triage didn't believe is never reported.
+- It's a public address, and it hasn't been reported in the last 24 hours.
+- The visitor crossed a limit and, if the human check is available, ignored or failed it and kept going. Without the human check, crossing a limit is the confirmation.
+
+Block-list refusals and signup refusals are never reported. Reporting sends the visitor's address and a one-line reason to AbuseIPDB, which publishes reports; mention it in your privacy policy if you switch it on.
+
+### Housekeeping
+
+| Setting | Default | Notes |
+|---|---|---|
+| Keep Logs (Days) | 30 | Refusal and would-refuse records older than this are removed. |
+| Keep Signup Records (Days) | 90 | Signup attempt records (address, network, email address) older than this are removed. |
+| Human Check Key | (generated) | Signs the human-check pass cookie. Generated at install; changing it ends every current pass. There's no need to change it. |
+
+Old records are removed a few hundred at a time during normal traffic, so there's no cron job to set up.
+
+## The Status Tab
+
+Tools > Bot Triage > Status is the checklist. It shows your address as Bot Triage sees it, the proxy setting, Zen Cart's own `TRUSTED_PROXIES` (2.3 and 3.0), whether AbuseIPDB and its Defer to External Triage setting are on, whether the Turnstile keys are set, Fraud Screen, Zen Cart's Prevent Spider Sessions setting, the buy_now guard, the counter table's type and the size of the shipped lists.
+
+It also checks **Show Newsletter Checkbox** (Configuration > Customer Details). If it's set to 2, the box is pre-checked, so every bot account joins your mailing list; set it to 1 (Display Unchecked).
+
+## Outside Services
+
+Bot Triage makes no outside calls unless you set it up to:
+
+- AbuseIPDB (`api.abuseipdb.com`): the signup network check and reports, only with an AbuseIPDB key.
+- Cloudflare (`challenges.cloudflare.com`): the human check, only with Turnstile keys.
+
+Every call has a short timeout (3 seconds to connect, 5 in all). If a service doesn't answer, the signup is judged by the shipped list alone, and a human check that can't be verified counts as not passed.
