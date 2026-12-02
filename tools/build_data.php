@@ -169,17 +169,42 @@ $walk = static function ($node) use (&$walk, &$v4, &$v6) {
         }
     }
 };
+// The archive keeps one folder per network: as/<number>/aggregated.json (checked 2026-12-02).
+// A direct path check per network; a glob here scans all ~97,000 folders for every network.
+$asnFile = static function (int $asn) use ($tarDir): string {
+    foreach (['', 'as-ip-blocks/'] as $prefix) {
+        $file = "$tarDir/{$prefix}as/$asn/aggregated.json";
+        if (is_file($file)) {
+            return $file;
+        }
+    }
+    return '';
+};
+$droppedIsp = [];
 foreach (array_keys($asns) as $asn) {
-    $files = glob("$tarDir/{,*/,*/*/}as/$asn/aggregated.json", GLOB_BRACE) ?: [];
-    if ($files === []) {
+    $file = $asnFile((int)$asn);
+    if ($file === '') {
+        continue;
+    }
+    $json = json_decode((string)file_get_contents($file), true);
+    // Second safety net: a listed network that ipverse classes as a consumer ISP is dropped,
+    // so a list mistake can never block real home or mobile customers.
+    if (is_array($json) && strtolower((string)($json['metadata']['category'] ?? '')) === 'isp') {
+        $droppedIsp[$asn] = (string)($json['metadata']['description'] ?? '');
         continue;
     }
     $found++;
-    $walk(json_decode((string)file_get_contents($files[0]), true));
+    $walk($json['prefixes'] ?? []);
+}
+foreach ($droppedIsp as $asn => $desc) {
+    echo "dropped AS$asn (ipverse category isp): $desc\n";
 }
 foreach ([11878, 212238, 9009, 203020] as $mustHave) {
-    if (glob("$tarDir/{,*/,*/*/}as/$mustHave/aggregated.json", GLOB_BRACE) === []) {
+    if ($asnFile($mustHave) === '') {
         throw new RuntimeException("ipverse has no prefixes for AS$mustHave: check the archive layout");
+    }
+    if (isset($droppedIsp[$mustHave])) {
+        throw new RuntimeException("AS$mustHave, a known bot-signup network, was classed as an ISP: check the list");
     }
 }
 // IPv4 as merged [start, end] integer ranges, for a binary search at signup time.

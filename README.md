@@ -90,6 +90,10 @@ Upgrade in Plugin Manager; your settings are kept. Uninstall removes Bot Triage'
 
 See `CHANGELOG.md`. Version 1.0.0 is the first release.
 
+## Credits
+
+Bot Triage's list of hosting and VPN networks is built from two MIT-licensed lists, X4BNet's lists_vpn (https://github.com/X4BNet/lists_vpn, Copyright (c) X4B) and brianhama's bad-asn-list (https://github.com/brianhama/bad-asn-list, Copyright (c) Brian Hamachek), turned into address ranges with ipverse's as-ip-blocks (https://github.com/ipverse/as-ip-blocks, public domain, CC0). Search engines are recognized by the address lists Google, Bing, Apple and DuckDuckGo publish, and Cloudflare by its own published ranges.
+
 ## License
 
 Bot Triage is free software under the GNU General Public License, version 2 (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html); the full text is in `LICENSE`. Copyright © 2026 myZenCartZone.com (dbltoe).
