@@ -1,0 +1,322 @@
+<?php
+/**
+ * Bot Triage -- Plugin Manager installer.
+ *
+ * Plain SQL through executeInstallerSql() only, so it runs on Zen Cart 1.5.8 through 3.0.0 (the
+ * 2.1+ configuration helpers don't exist on 1.5.8 and 2.0). Every step is idempotent: an upgrade
+ * is a re-run of the install.
+ *
+ * Tables (spike S3): the request counters live in a MEMORY table with a BTREE index on the window
+ * column, so the per-request write never waits on disk; losing them on a database restart is
+ * harmless. If the server doesn't offer MEMORY, they go in InnoDB. Bans, logs, signups and the
+ * AbuseIPDB companion rows are InnoDB, because they must survive a restart.
+ *
+ * Settings install with Bot Triage switched on but in WATCH mode: it records what it would refuse
+ * and refuses nothing until the store owner chooses Enforce.
+ *
+ * @package  BotTriage
+ * @license  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GNU General Public License v2.0
+ */
+
+if (!defined('IS_ADMIN_FLAG')) {
+    die('Illegal Access');
+}
+
+use Zencart\PluginSupport\ScriptedInstaller as ScriptedInstallBase;
+
+if (!class_exists('BotTriage', false)) {
+    require_once dirname(__DIR__) . '/shared/BotTriage.php';
+}
+
+class ScriptedInstaller extends ScriptedInstallBase
+{
+    public const CONFIG_GROUP_TITLE = 'Bot Triage';
+
+    public const ADMIN_PAGE_KEYS = ['configBotTriage', 'toolsBotTriage'];
+
+    public const PLUGIN_KEY = 'BotTriage';
+
+    protected function executeInstall()
+    {
+        BotTriage::defineTables();
+        if ($this->btCreateTables() === false) {
+            return false;
+        }
+        $groupId = $this->btGetOrCreateConfigGroup();
+        if ($groupId === 0) {
+            return false;
+        }
+        if ($this->btAddConfigurationKeys($groupId) === false) {
+            return false;
+        }
+        $this->btRegisterAdminPages($groupId);
+        $this->btLog('Bot Triage: installed/upgraded. It starts in Watch mode: it records what it would refuse and refuses nothing until Mode is set to Enforce (Configuration, Bot Triage).', 'warning');
+        $this->btRefreshPluginDescription();
+        return true;
+    }
+
+    protected function executeUpgrade($oldVersion = null)
+    {
+        return $this->executeInstall();
+    }
+
+    protected function executeUninstall()
+    {
+        BotTriage::defineTables();
+        zen_deregister_admin_pages(self::ADMIN_PAGE_KEYS);
+        $groupId = $this->btGetConfigGroupId();
+        if ($groupId > 0) {
+            $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION . " WHERE configuration_group_id = " . $groupId);
+            $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION_GROUP . " WHERE configuration_group_id = " . $groupId);
+        }
+        $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION . " WHERE configuration_key LIKE 'BOT\\_TRIAGE\\_%'");
+        foreach (['TABLE_BOT_TRIAGE_COUNTERS', 'TABLE_BOT_TRIAGE_BANS', 'TABLE_BOT_TRIAGE_EVENTS', 'TABLE_BOT_TRIAGE_DEFERRALS', 'TABLE_BOT_TRIAGE_SIGNUPS', 'TABLE_BOT_TRIAGE_IPINFO'] as $table) {
+            $this->executeInstallerSql("DROP TABLE IF EXISTS " . constant($table));
+        }
+        $this->btLog('Bot Triage: uninstalled. Its settings, tables and logs were removed; no core file was ever changed.', 'warning');
+        $this->btRefreshPluginDescription();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- tables
+
+    protected function btMemoryEngineAvailable()
+    {
+        $row = $this->dbConn->Execute("SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE = 'MEMORY' LIMIT 1");
+        return !$row->EOF && in_array(strtoupper((string)$row->fields['SUPPORT']), ['YES', 'DEFAULT'], true);
+    }
+
+    protected function btCreateTables()
+    {
+        $counterEngine = $this->btMemoryEngineAvailable() ? 'MEMORY' : 'InnoDB';
+        $statements = [
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_COUNTERS . " (
+                k VARCHAR(45) NOT NULL,
+                b_start INT UNSIGNED NOT NULL DEFAULT 0,
+                b_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                m_start INT UNSIGNED NOT NULL DEFAULT 0,
+                m_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                a_start INT UNSIGNED NOT NULL DEFAULT 0,
+                a_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                PRIMARY KEY (k),
+                KEY idx_bt_m_start (m_start) USING BTREE
+            ) ENGINE=$counterEngine",
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_BANS . " (
+                k VARCHAR(45) NOT NULL,
+                reason VARCHAR(32) NOT NULL DEFAULT '',
+                expires INT UNSIGNED NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL,
+                hits INT UNSIGNED NOT NULL DEFAULT 1,
+                PRIMARY KEY (k),
+                KEY idx_bt_expires (expires)
+            ) ENGINE=InnoDB",
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_EVENTS . " (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                event VARCHAR(24) NOT NULL,
+                reason VARCHAR(64) NOT NULL DEFAULT '',
+                ip VARCHAR(45) NOT NULL DEFAULT '',
+                ip_key VARCHAR(45) NOT NULL DEFAULT '',
+                detail VARCHAR(255) NOT NULL DEFAULT '',
+                user_agent VARCHAR(255) NOT NULL DEFAULT '',
+                page VARCHAR(255) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL,
+                PRIMARY KEY (id),
+                KEY idx_bt_created (created_at),
+                KEY idx_bt_event (event, created_at),
+                KEY idx_bt_ip (ip)
+            ) ENGINE=InnoDB",
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_DEFERRALS . " (
+                ip VARCHAR(45) NOT NULL,
+                decision VARCHAR(20) NOT NULL DEFAULT '',
+                reason VARCHAR(100) DEFAULT NULL,
+                occurred_at DATETIME NOT NULL,
+                defer_count INT UNSIGNED NOT NULL DEFAULT 0,
+                PRIMARY KEY (ip),
+                KEY idx_bt_occurred (occurred_at)
+            ) ENGINE=InnoDB",
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_SIGNUPS . " (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                customers_id INT NOT NULL DEFAULT 0,
+                ip VARCHAR(45) NOT NULL DEFAULT '',
+                network VARCHAR(50) NOT NULL DEFAULT '',
+                email VARCHAR(96) NOT NULL DEFAULT '',
+                verdict VARCHAR(20) NOT NULL DEFAULT '',
+                reason VARCHAR(32) NOT NULL DEFAULT '',
+                datacenter VARCHAR(16) NOT NULL DEFAULT '',
+                user_agent VARCHAR(255) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL,
+                PRIMARY KEY (id),
+                KEY idx_bt_customer (customers_id),
+                KEY idx_bt_network (network, created_at),
+                KEY idx_bt_created (created_at)
+            ) ENGINE=InnoDB",
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_IPINFO . " (
+                ip VARCHAR(45) NOT NULL,
+                usage_type VARCHAR(64) NOT NULL DEFAULT '',
+                checked_at DATETIME NOT NULL,
+                PRIMARY KEY (ip)
+            ) ENGINE=InnoDB",
+        ];
+        foreach ($statements as $sql) {
+            if ($this->executeInstallerSql($sql) === false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    protected function btGetConfigGroupId()
+    {
+        $check = $this->dbConn->Execute(
+            "SELECT configuration_group_id FROM " . TABLE_CONFIGURATION_GROUP . "
+              WHERE configuration_group_title = '" . $this->dbConn->prepare_input(self::CONFIG_GROUP_TITLE) . "' LIMIT 1"
+        );
+        return $check->EOF ? 0 : (int)$check->fields['configuration_group_id'];
+    }
+
+    protected function btGetOrCreateConfigGroup()
+    {
+        $groupId = $this->btGetConfigGroupId();
+        if ($groupId > 0) {
+            return $groupId;
+        }
+        $created = $this->executeInstallerSql(
+            "INSERT INTO " . TABLE_CONFIGURATION_GROUP . " (configuration_group_title, configuration_group_description, sort_order, visible)
+             VALUES ('" . $this->dbConn->prepare_input(self::CONFIG_GROUP_TITLE) . "', 'Bot Triage: early rate limits, bans, search-engine checks and signup rules.', 0, 1)"
+        );
+        if ($created === false) {
+            return 0;
+        }
+        $groupId = $this->btGetConfigGroupId();
+        if ($groupId > 0) {
+            $this->executeInstallerSql("UPDATE " . TABLE_CONFIGURATION_GROUP . " SET sort_order = $groupId WHERE configuration_group_id = $groupId LIMIT 1");
+        }
+        return $groupId;
+    }
+
+    protected function btSqlOrNull($value)
+    {
+        return ($value === '' || $value === null) ? 'NULL' : "'" . $this->dbConn->prepare_input($value) . "'";
+    }
+
+    protected function btAddConfigurationKeys($groupId)
+    {
+        foreach ($this->btConfigurationKeys() as $key) {
+            $insert = "INSERT IGNORE INTO " . TABLE_CONFIGURATION . "
+                (configuration_title, configuration_key, configuration_value, configuration_description,
+                 configuration_group_id, sort_order, date_added, use_function, set_function, val_function)
+                VALUES ('" . $this->dbConn->prepare_input($key['title']) . "', '" . $this->dbConn->prepare_input($key['key']) . "',
+                        '" . $this->dbConn->prepare_input($key['value']) . "', '" . $this->dbConn->prepare_input($key['description']) . "',
+                        " . (int)$groupId . ", " . (int)$key['sort_order'] . ", now(),
+                        " . $this->btSqlOrNull($key['use_function']) . ", " . $this->btSqlOrNull($key['set_function']) . ", NULL)";
+            if ($this->executeInstallerSql($insert) === false) {
+                return false;
+            }
+            // Refresh wording and placement on upgrade without touching the store's chosen value.
+            $update = "UPDATE " . TABLE_CONFIGURATION . "
+                SET configuration_title = '" . $this->dbConn->prepare_input($key['title']) . "',
+                    configuration_description = '" . $this->dbConn->prepare_input($key['description']) . "',
+                    configuration_group_id = " . (int)$groupId . ", sort_order = " . (int)$key['sort_order'] . ",
+                    use_function = " . $this->btSqlOrNull($key['use_function']) . ", set_function = " . $this->btSqlOrNull($key['set_function']) . "
+              WHERE configuration_key = '" . $this->dbConn->prepare_input($key['key']) . "' LIMIT 1";
+            if ($this->executeInstallerSql($update) === false) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    protected function btSelect(array $options)
+    {
+        return "zen_cfg_select_option(array('" . implode("', '", $options) . "'),";
+    }
+
+    protected function btConfigurationKeys()
+    {
+        $key = static function ($k, $title, $value, $description, $sort, $set = '', $use = '') {
+            return ['key' => $k, 'title' => $title, 'value' => $value, 'description' => $description, 'sort_order' => $sort, 'set_function' => $set, 'use_function' => $use];
+        };
+        $textarea = 'zen_cfg_textarea(';
+        return [
+            $key('BOT_TRIAGE_STATUS', 'Enable Bot Triage?', 'true',
+                '<strong>true</strong> runs the checks below on the storefront. <strong>false</strong> switches everything off without uninstalling.', 10, $this->btSelect(['true', 'false'])),
+            $key('BOT_TRIAGE_MODE', 'Mode', 'watch',
+                '<strong>watch</strong> (the install default) records what Bot Triage <em>would</em> refuse, in Tools &gt; Bot Triage, and refuses nothing. <strong>enforce</strong> refuses (or sends to the human check) for real. Watch for a few days, look at the Would-Refuse list, then switch to enforce.', 20, $this->btSelect(['watch', 'enforce'])),
+            $key('BOT_TRIAGE_PROXY_MODE', 'Proxy in Front of This Store', 'none',
+                'Is the store behind a proxy that passes the visitor\'s address in a header? <strong>none</strong>: forwarded headers are never believed (and are removed, so nothing else can be fooled by them). <strong>cloudflare</strong>: believed only from Cloudflare\'s published addresses. <strong>custom</strong>: believed only from the addresses below.', 30, $this->btSelect(['none', 'cloudflare', 'custom'])),
+            $key('BOT_TRIAGE_PROXY_CUSTOM', 'Custom Proxy Addresses', '',
+                'Only used when Proxy in Front of This Store is <strong>custom</strong>. Addresses or CIDR ranges of your proxies or load balancers, separated by commas or new lines.', 40, $textarea),
+            $key('BOT_TRIAGE_BURST_LIMIT', 'Burst Limit (Requests in 10 Seconds)', '20',
+                'Page requests one address may make in any 10 seconds. The default comes from a real store\'s busiest buyer (11) with room to spare. ajax.php calls don\'t count here.', 50),
+            $key('BOT_TRIAGE_MINUTE_LIMIT', 'Minute Limit (Requests per Minute)', '60',
+                'Page requests one address may make in any minute. The busiest real buyer measured made 20.', 60),
+            $key('BOT_TRIAGE_AJAX_LIMIT', 'Ajax Limit (ajax.php Calls in 10 Seconds)', '60',
+                'ajax.php calls (instant search, One Page Checkout) have their own, higher limit. The busiest real shopper measured made 36.', 70),
+            $key('BOT_TRIAGE_BAN_MINUTES', 'Ban Length (Minutes)', '30',
+                'How long an address that crosses a limit is refused (or sent to the human check).', 80),
+            $key('BOT_TRIAGE_ON_LIMIT', 'When a Limit Is Crossed', 'challenge',
+                '<strong>challenge</strong>: show Cloudflare Turnstile\'s human check, so people sharing one address (phones, offices, privacy relays) carry on. Needs the free Cloudflare Turnstile plugin with its keys set; without it, Bot Triage refuses instead. <strong>refuse</strong>: always refuse with "Too Many Requests".', 90, $this->btSelect(['challenge', 'refuse'])),
+            $key('BOT_TRIAGE_PASS_MINUTES', 'Human Check Lasts (Minutes)', '30',
+                'After passing the human check, a visitor isn\'t counted or checked again for this long.', 100),
+            $key('BOT_TRIAGE_WHITELIST', 'Whitelist', '',
+                'Addresses or CIDR ranges that are never counted, checked or refused: your own office, your payment processor\'s callbacks, an uptime monitor. Separated by commas or new lines.', 110, $textarea),
+            $key('BOT_TRIAGE_BLOCKLIST', 'Block List', '',
+                'Addresses or CIDR ranges that are always refused (in enforce mode). Tools &gt; Bot Triage also prints them as .htaccess lines, which is cheaper still.', 120, $textarea),
+            $key('BOT_TRIAGE_BUYNOW_GUARD', 'Buy Now Referer Guard (Zen Cart Before 2.2.1)', 'true',
+                'On Zen Cart 1.5.8 through 2.2.0, refuse buy_now links that don\'t come from your own pages, as Zen Cart itself does from 2.2.1 on. Does nothing on 2.2.1 and later.', 130, $this->btSelect(['true', 'false'])),
+            $key('BOT_TRIAGE_GUEST_CART_LINES', 'Guest Cart Line Limit', '0',
+                'A guest whose cart already holds this many different products is asked to log in before adding another. 0 = off. Changing the quantity of something already in the cart is always allowed.', 140),
+            $key('BOT_TRIAGE_SIGNUP_NETWORK', 'Signups From Hosting Networks', 'refuse',
+                '<strong>refuse</strong>: new accounts from hosting, datacenter and VPN networks are refused (in enforce mode). Browsing and guest checkout from those networks are never affected. <strong>off</strong>: not checked.', 150, $this->btSelect(['refuse', 'off'])),
+            $key('BOT_TRIAGE_SIGNUP_MAX_PER_IP', 'Signups per Address per Day', '3',
+                'New accounts one address may open in 24 hours. 0 = no limit.', 160),
+            $key('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', 'Signups per Network per Day', '10',
+                'New accounts one network (IPv4 /24, IPv6 /48) may open in 24 hours. 0 = no limit.', 170),
+            $key('BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'Use AbuseIPDB for the Network Check', 'true',
+                'When the AbuseIPDB plugin is installed with an API key, also ask AbuseIPDB whether a signup comes from a datacenter (one lookup per signup attempt, cached 7 days). Bot Triage\'s own shipped list is always used.', 180, $this->btSelect(['true', 'false'])),
+            $key('BOT_TRIAGE_ABUSEIPDB_REPORT', 'Report Abusers to AbuseIPDB', 'false',
+                'Off by default. <strong>true</strong> reports confirmed abusers to AbuseIPDB with your AbuseIPDB key: in enforce mode only, only addresses taken from a trusted source, at most once a day per address.', 190, $this->btSelect(['true', 'false'])),
+            $key('BOT_TRIAGE_ABUSEIPDB_REPORT_CAP', 'AbuseIPDB Reports per Day', '100',
+                'The most reports Bot Triage sends in 24 hours, so your AbuseIPDB quota is never used up by reports.', 200),
+            $key('BOT_TRIAGE_KEEP_DAYS', 'Keep Logs (Days)', '30',
+                'Refusal and would-refuse records older than this are removed automatically.', 210),
+            $key('BOT_TRIAGE_SIGNUP_KEEP_DAYS', 'Keep Signup Records (Days)', '90',
+                'Signup attempt records (address, network, email) older than this are removed automatically.', 220),
+            $key('BOT_TRIAGE_SECRET', 'Human Check Key', bin2hex(random_bytes(24)),
+                'Signs the human-check pass cookie. Generated at install. Changing it ends every current pass.', 900, '', 'zen_cfg_password_display'),
+        ];
+    }
+
+    // ---------------------------------------------------------------- admin pages
+
+    protected function btRegisterAdminPages($groupId)
+    {
+        zen_deregister_admin_pages(self::ADMIN_PAGE_KEYS);
+        zen_register_admin_page('configBotTriage', 'BOX_CONFIGURATION_BOT_TRIAGE', 'FILENAME_CONFIGURATION', 'gID=' . $groupId, 'configuration', 'Y', $groupId);
+        zen_register_admin_page('toolsBotTriage', 'BOX_TOOLS_BOT_TRIAGE', 'FILENAME_BOT_TRIAGE', '', 'tools', 'Y', 50);
+    }
+
+    protected function btRefreshPluginDescription()
+    {
+        if (!defined('TABLE_PLUGIN_CONTROL')) {
+            return true;
+        }
+        $manifest = require dirname(__DIR__) . '/manifest.php';
+        if (!is_array($manifest) || !isset($manifest['pluginDescription'])) {
+            return true;
+        }
+        return $this->executeInstallerSql(
+            "UPDATE " . TABLE_PLUGIN_CONTROL . " SET description = '" . $this->dbConn->prepare_input($manifest['pluginDescription']) . "'
+              WHERE unique_key = '" . $this->dbConn->prepare_input(self::PLUGIN_KEY) . "' LIMIT 1"
+        );
+    }
+
+    protected function btLog($message, $severity = 'info')
+    {
+        if (function_exists('zen_record_admin_activity')) {
+            zen_record_admin_activity($message, $severity);
+        }
+    }
+}

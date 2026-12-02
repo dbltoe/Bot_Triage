@@ -1,0 +1,17 @@
+dist/
+*.log
+*.zip
+*.tar.gz
+# third-party code and raw data pulled in by spikes, never committed
+spikes/**/vendor/
+spikes/**/data/
+spikes/**/jar.txt
+spikes/**/jar.txt.*
+spikes/**/session-keys.txt
+spikes/**/http-raw.txt*
+# build-time downloads
+tools/cache/
+# internal planning and spike records: they name client stores and addresses; kept local only
+SCOPE.md
+SPIKES.md
+spikes/

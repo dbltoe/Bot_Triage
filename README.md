@@ -1,0 +1,95 @@
+# Bot Triage
+
+Version 1.0.0 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+
+Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
+
+## What It Does
+
+- **Finds the real visitor address.** Behind Cloudflare or another proxy, Bot Triage believes forwarded address headers only from that proxy. From anyone else it removes them, so nobody can fake an address to slip past a limit or get someone else banned. On Zen Cart 1.5.8 through 2.2 this also fixes the address Zen Cart itself records on orders and in Who's Online.
+- **Limits how fast one address can ask for pages.** The defaults are more than 20 page requests in 10 seconds, or more than 60 in a minute. They come from a week of a real store's traffic, where the busiest real buyer made 11 and 20. Calls to ajax.php (instant search, One Page Checkout) have their own, higher limit and never count against the page limits.
+- **Bans for a while.** An address that crosses a limit is refused for 30 minutes, or sent to a human check if you use Cloudflare Turnstile.
+- **Lets search engines through, verified.** Google, Bing, Apple and DuckDuckGo are recognized by the address lists they publish themselves. A browser name alone never gets anyone through.
+- **Whitelist and block list.** Your own addresses are never counted. Known bad ones are always refused, and the admin page prints them as .htaccess lines so the web server can refuse them for free.
+- **Cart guards.** On Zen Cart 1.5.8 through 2.2.0 it adds the buy_now referer check that Zen Cart has had built in since 2.2.1. There's also an optional limit on how many different products a guest can put in a cart.
+- **Signup rules against bogus accounts.** New accounts from hosting, datacenter and VPN networks are refused, with a daily cap per address and per network. Every attempt is recorded, and a Suspect Accounts list lets you export and remove the fakes.
+- **Works with AbuseIPDB.** Bot Triage is the companion AbuseIPDB looks for. AbuseIPDB skips its paid lookups for visitors Bot Triage has already handled and shows them with a gray "Deferred" badge in Who's Online. Optionally, Bot Triage can report confirmed abusers back to AbuseIPDB.
+- **Watch mode first.** Bot Triage installs in Watch mode: it records what it would refuse and refuses nothing. Look at the Activity tab for a few days, then switch to Enforce.
+
+## What It Doesn't Do
+
+- It doesn't replace Cloudflare's own rules or AbuseIPDB's reputation and country blocking. Use them together.
+- It doesn't check card payments. Card testing at checkout is Fraud Screen's job.
+- It never edits .htaccess, configure.php or any other file outside its own folder.
+
+## Installing
+
+1. Copy the `zc_plugins/BotTriage` folder into your store's `zc_plugins` folder.
+2. In the admin, go to Modules > Plugin Manager, select Bot Triage and click Install.
+3. Go to Configuration > Bot Triage. If your store is behind Cloudflare, set **Proxy in Front of This Store** to cloudflare. Add your own office address to the **Whitelist**.
+4. Leave **Mode** on watch for a few days and check Tools > Bot Triage, Activity tab.
+5. When the would-refuse list shows only bots, set **Mode** to enforce.
+
+Once it's installed, a superuser can open this guide from the **ReadMe** button in Plugin Manager.
+
+## Settings
+
+All settings are under Configuration > Bot Triage.
+
+| Setting | Default | What It Does |
+|---|---|---|
+| Enable Bot Triage? | true | The master switch |
+| Mode | watch | watch records only; enforce refuses for real |
+| Proxy in Front of This Store | none | none, cloudflare, or custom |
+| Custom Proxy Addresses | (empty) | Your proxies, for custom |
+| Burst Limit (Requests in 10 Seconds) | 20 | Page requests per address in any 10 seconds |
+| Minute Limit (Requests per Minute) | 60 | Page requests per address in any minute |
+| Ajax Limit (ajax.php Calls in 10 Seconds) | 60 | ajax.php calls per address in any 10 seconds |
+| Ban Length (Minutes) | 30 | How long a crossed limit lasts |
+| When a Limit Is Crossed | challenge | challenge (needs Turnstile keys) or refuse |
+| Human Check Lasts (Minutes) | 30 | How long a passed check is trusted |
+| Whitelist | (empty) | Never counted or refused |
+| Block List | (empty) | Always refused |
+| Buy Now Referer Guard (Zen Cart Before 2.2.1) | true | Core's buy_now rule for older stores |
+| Guest Cart Line Limit | 0 | Different products a guest may add; 0 is off |
+| Signups From Hosting Networks | refuse | refuse or off |
+| Signups per Address per Day | 3 | 0 means no limit |
+| Signups per Network per Day | 10 | IPv4 /24 or IPv6 /48; 0 means no limit |
+| Use AbuseIPDB for the Network Check | true | Also ask AbuseIPDB, when its plugin has a key |
+| Report Abusers to AbuseIPDB | false | Report confirmed abusers |
+| AbuseIPDB Reports per Day | 100 | The daily cap on reports |
+| Keep Logs (Days) | 30 | How long the activity records are kept |
+| Keep Signup Records (Days) | 90 | How long the signup records are kept |
+
+## The Admin Page
+
+Tools > Bot Triage has six tabs:
+
+- **Status:** what's set up and what's missing, including your address as Bot Triage sees it, Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox and the shipped lists.
+- **Activity:** counts for the last 24 hours and the latest 200 refusals and would-refusals.
+- **Bans:** current bans, each with a Lift Ban button.
+- **Lists:** the whitelist and block list, plus the .htaccess lines for the block list.
+- **Signups:** every create-account attempt, with its verdict.
+- **Suspect Accounts:** accounts with no orders, two or fewer logins, and a flag from signup. Export them, or export and remove them. The export is always saved first, in your logs folder.
+
+## Working With Other Plugins
+
+- **AbuseIPDB (2.2.2 and later):** turn on its **Defer to External Triage** setting. The setting itself confirms it found Bot Triage.
+- **Cloudflare Turnstile (free):** with its keys set, a crossed limit shows the human check instead of a refusal, so people sharing an address (phones, offices, privacy relays) can carry on. Turnstile itself keeps protecting your forms.
+- **Fraud Screen:** checks card payments. Bot Triage doesn't.
+
+## Behind Cloudflare or a Proxy
+
+Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy's addresses. On Zen Cart 2.3 and 3.0, Zen Cart decides the visitor address before any plugin runs, so also add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. The Status tab warns you when that's missing.
+
+## Upgrading and Uninstalling
+
+Upgrade in Plugin Manager; your settings are kept. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed.
+
+## Changelog
+
+See `CHANGELOG.md`. Version 1.0.0 is the first release.
+
+## License
+
+Bot Triage is free software under the GNU General Public License, version 2 (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html); the full text is in `LICENSE`. Copyright © 2026 myZenCartZone.com (dbltoe).

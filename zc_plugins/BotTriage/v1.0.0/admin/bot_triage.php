@@ -1,0 +1,359 @@
+<?php
+/**
+ * Bot Triage -- Tools > Bot Triage.
+ *
+ * Tabs: Status (what's set up and what's missing), Activity (refusals and would-refusals),
+ * Bans (lift one), Lists (whitelist, block list, .htaccess lines), Signups (every create-account
+ * attempt), Suspect Accounts (no orders, few logins, flagged at signup; export, then remove).
+ *
+ * Reached only as index.php?cmd=bot_triage, which loads the admin bootstrap first; the guard below
+ * answers an empty 404 if this file is requested directly on a server that ignores zc_plugins'
+ * .htaccess. Every change is a POST carrying the admin securityToken with action= in the URL, the
+ * combination core's init_sessions.php checks.
+ *
+ * @package  BotTriage
+ * @license  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GNU General Public License v2.0
+ */
+
+if (!defined('IS_ADMIN_FLAG')) {
+    http_response_code(404);
+    exit;
+}
+require 'includes/application_top.php';
+if (!class_exists('BotTriage', false)) {
+    require_once __DIR__ . '/../shared/BotTriage.php';
+}
+BotTriage::defineTables();
+
+$btH = static function ($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+};
+$btTab = isset($_GET['tab']) && in_array($_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true) ? $_GET['tab'] : 'status';
+$btAction = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
+$btUrl = static function ($tab, $extra = '') {
+    return zen_href_link(FILENAME_BOT_TRIAGE, 'tab=' . $tab . ($extra !== '' ? '&' . $extra : ''));
+};
+$btIsPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+
+// ---------------------------------------------------------------- actions (POST only)
+
+if ($btIsPost && $btAction === 'unban') {
+    $btKey = trim((string)($_POST['k'] ?? ''));
+    if ($btKey !== '' && strlen($btKey) <= 45) {
+        BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE k = '" . BotTriage::esc($btKey) . "' LIMIT 1");
+        BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_COUNTERS . " WHERE k = '" . BotTriage::esc($btKey) . "' LIMIT 1");
+        $messageStack->add_session(sprintf(BT_UNBANNED, $btH($btKey)), 'success');
+    }
+    zen_redirect($btUrl('bans'));
+}
+
+if ($btIsPost && $btAction === 'save_lists') {
+    foreach (['BOT_TRIAGE_WHITELIST' => 'whitelist', 'BOT_TRIAGE_BLOCKLIST' => 'blocklist'] as $btCfg => $btField) {
+        $btClean = [];
+        foreach (preg_split('/[\s,;]+/', html_entity_decode((string)($_POST[$btField] ?? ''), ENT_QUOTES, 'UTF-8')) ?: [] as $btEntry) {
+            if ($btEntry !== '' && BotTriage::validEntry($btEntry)) {
+                $btClean[] = $btEntry;
+            }
+        }
+        $db->Execute(
+            "UPDATE " . TABLE_CONFIGURATION . " SET configuration_value = '" . $db->prepare_input(implode("\n", array_unique($btClean))) . "', last_modified = NOW()
+              WHERE configuration_key = '" . $btCfg . "' LIMIT 1"
+        );
+    }
+    zen_record_admin_activity('Bot Triage: whitelist / block list saved.', 'info');
+    $messageStack->add_session(BT_SAVED_LISTS, 'success');
+    zen_redirect($btUrl('lists'));
+}
+
+if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
+    $btIds = [];
+    foreach ((array)($_POST['cid'] ?? []) as $btId) {
+        if ((int)$btId > 0) {
+            $btIds[] = (int)$btId;
+        }
+    }
+    if ($btIds === []) {
+        $messageStack->add_session(BT_NOTHING_SELECTED, 'caution');
+        zen_redirect($btUrl('suspects'));
+    }
+    // Always save the list first: the removal step never runs without its export.
+    $btRows = $db->Execute(
+        "SELECT c.customers_id, c.customers_firstname, c.customers_lastname, c.customers_email_address, c.customers_telephone,
+                ci.customers_info_date_account_created, ci.customers_info_number_of_logons, s.ip, s.network, s.datacenter, s.verdict, s.reason
+           FROM " . TABLE_CUSTOMERS . " c
+           LEFT JOIN " . TABLE_CUSTOMERS_INFO . " ci ON ci.customers_info_id = c.customers_id
+           LEFT JOIN " . TABLE_BOT_TRIAGE_SIGNUPS . " s ON s.customers_id = c.customers_id
+          WHERE c.customers_id IN (" . implode(',', $btIds) . ")"
+    );
+    $btDir = defined('DIR_FS_LOGS') ? DIR_FS_LOGS : DIR_FS_CATALOG . 'logs';
+    $btFile = rtrim($btDir, '/') . '/bot_triage_' . $btAction . '_' . date('Ymd_His') . '.csv';
+    $btFh = fopen($btFile, 'w');
+    $btExported = 0;
+    if ($btFh !== false) {
+        fputcsv($btFh, ['customers_id', 'firstname', 'lastname', 'email', 'telephone', 'created', 'logons', 'signup_ip', 'network', 'datacenter', 'verdict', 'reason']);
+        foreach ($btRows as $btRow) {
+            fputcsv($btFh, array_values($btRow));
+            $btExported++;
+        }
+        fclose($btFh);
+    }
+    $btShort = str_replace(DIR_FS_CATALOG, '', $btFile);
+    if ($btAction === 'export' || $btFh === false) {
+        $messageStack->add_session(sprintf(BT_EXPORTED, $btExported, $btH($btShort)), $btFh === false ? 'error' : 'success');
+        zen_redirect($btUrl('suspects'));
+    }
+    if (!class_exists('Customer')) {
+        require_once DIR_FS_CATALOG . DIR_WS_CLASSES . 'Customer.php';
+    }
+    $btRemoved = 0;
+    foreach ($btIds as $btId) {
+        // Only accounts that still have no orders: the list is checked again at removal time.
+        $btOrders = $db->Execute("SELECT COUNT(*) AS n FROM " . TABLE_ORDERS . " WHERE customers_id = " . $btId);
+        if ((int)$btOrders->fields['n'] > 0) {
+            continue;
+        }
+        $btCustomer = new Customer($btId);
+        $btCustomer->delete(false, false);
+        $btRemoved++;
+    }
+    zen_record_admin_activity('Bot Triage: removed ' . $btRemoved . ' suspect account(s); list saved to ' . $btShort, 'warning');
+    $messageStack->add_session(sprintf(BT_REMOVED, $btRemoved, $btH($btShort)), 'success');
+    zen_redirect($btUrl('suspects'));
+}
+
+// ---------------------------------------------------------------- data for the page
+
+$btSettingsLink = '';
+$btPage = $db->Execute("SELECT page_params FROM " . TABLE_ADMIN_PAGES . " WHERE page_key = 'configBotTriage' LIMIT 1");
+if (!$btPage->EOF) {
+    $btSettingsLink = zen_href_link(FILENAME_CONFIGURATION, $btPage->fields['page_params']);
+}
+$btPluginRow = static function ($key) use ($db) {
+    $row = $db->Execute("SELECT status, version FROM " . TABLE_PLUGIN_CONTROL . " WHERE unique_key = '" . $db->prepare_input($key) . "' LIMIT 1");
+    return $row->EOF ? null : ['status' => (int)$row->fields['status'], 'version' => (string)$row->fields['version']];
+};
+?>
+<!doctype html>
+<html <?php echo HTML_PARAMS; ?>>
+<head>
+<?php require DIR_WS_INCLUDES . 'admin_html_head.php'; ?>
+<style>
+  .bt-tabs a { margin: 0 4px 4px 0; }
+  .bt-table td, .bt-table th { vertical-align: top; }
+  .bt-ok { color: #0a5c2b; font-weight: bold; }
+  .bt-warn { color: #8a1c00; font-weight: bold; }
+  .bt-pre { white-space: pre; font-family: monospace; background: #f6f6f6; padding: 8px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<?php require DIR_WS_INCLUDES . 'header.php'; ?>
+<div class="container-fluid">
+  <h1><?php echo HEADING_TITLE; ?></h1>
+  <p>
+    <?php
+    if (!BotTriage::enabled()) {
+        echo '<span class="bt-warn">' . BT_MODE_OFF . '</span>';
+    } elseif (BotTriage::enforcing()) {
+        echo '<span class="bt-ok">' . BT_MODE_ENFORCE . '</span>';
+    } else {
+        echo '<span class="bt-warn">' . BT_MODE_WATCH . '</span>';
+    }
+    if ($btSettingsLink !== '') {
+        echo ' <a class="btn btn-default btn-sm" href="' . $btH($btSettingsLink) . '">' . BT_BUTTON_SETTINGS . '</a>';
+    }
+    ?>
+  </p>
+  <p class="bt-tabs">
+    <?php
+    foreach (['status' => BT_TAB_STATUS, 'activity' => BT_TAB_ACTIVITY, 'bans' => BT_TAB_BANS, 'lists' => BT_TAB_LISTS, 'signups' => BT_TAB_SIGNUPS, 'suspects' => BT_TAB_SUSPECTS] as $btId => $btLabel) {
+        echo '<a class="btn ' . ($btId === $btTab ? 'btn-primary' : 'btn-default') . '" href="' . $btH($btUrl($btId)) . '">' . $btLabel . '</a>';
+    }
+    ?>
+  </p>
+<?php
+// ---------------------------------------------------------------- Status
+if ($btTab === 'status') {
+    $btRows = [];
+    $btMode = (string)BotTriage::cfg('BOT_TRIAGE_PROXY_MODE', 'none');
+    $btRows[] = ['Proxy in front of this store', $btH($btMode), ''];
+    $btRows[] = ['Your address as Bot Triage sees it', $btH(BotTriage::clientIp()) . (isset($_SERVER['BOT_TRIAGE_PEER_IP']) ? ' (through proxy ' . $btH($_SERVER['BOT_TRIAGE_PEER_IP']) . ')' : ''), ''];
+    if (defined('TRUSTED_PROXIES')) {
+        $btTp = TRUSTED_PROXIES;
+        $btTpEmpty = is_array($btTp) ? $btTp === [] : trim((string)$btTp) === '';
+        if ($btMode !== 'none' && $btTpEmpty) {
+            $btRows[] = ['Zen Cart TRUSTED_PROXIES', '<span class="bt-warn">empty</span>', 'This Zen Cart decides the visitor address itself, before plugins load. Behind a proxy, add your proxy\'s addresses to TRUSTED_PROXIES in includes/configure.php (and admin/includes/configure.php if you have one), or order addresses and Who\'s Online will show the proxy. Bot Triage\'s own checks already use the right address.'];
+        } else {
+            $btRows[] = ['Zen Cart TRUSTED_PROXIES', $btTpEmpty ? 'empty' : 'set', ''];
+        }
+    }
+    $btAbuse = $btPluginRow('AbuseIPDB');
+    if ($btAbuse === null || $btAbuse['status'] !== 1) {
+        $btRows[] = ['AbuseIPDB plugin', 'not installed', 'Recommended alongside Bot Triage (Zen Cart 2.2.2 and later): reputation and country blocking.'];
+    } else {
+        $btDefer = BotTriage::on('ABUSEIPDB_EXTERNAL_TRIAGE_DEFER');
+        $btOwner = class_exists('AbuseIpdbDeferralHelper', false) && defined('AbuseIpdbDeferralHelper::OWNER') ? AbuseIpdbDeferralHelper::OWNER : '';
+        $btRows[] = ['AbuseIPDB plugin', $btH($btAbuse['version']) . ', key ' . (BotTriage::abuseIpdbKey() !== '' ? 'set' : '<span class="bt-warn">not set</span>'), ''];
+        $btRows[] = ['AbuseIPDB "Defer to External Triage"', $btDefer ? '<span class="bt-ok">on</span>' : '<span class="bt-warn">off</span>',
+            ($btOwner !== 'BotTriage' ? '<span class="bt-warn">Another plugin provides the companion class, so Bot Triage stands back.</span> ' : '') . ($btDefer ? '' : 'Turn it on (Configuration, AbuseIPDB) so AbuseIPDB skips lookups for visitors Bot Triage has already handled.')];
+    }
+    $btRows[] = ['Cloudflare Turnstile keys', BotTriage::turnstileKeys() !== [] ? '<span class="bt-ok">set</span>' : 'not set',
+        BotTriage::turnstileKeys() !== [] ? '' : 'Without the free Cloudflare Turnstile plugin and its keys, a crossed limit is refused instead of sent to the human check.'];
+    $btFraud = $btPluginRow('FraudScreen');
+    $btRows[] = ['Fraud Screen plugin', ($btFraud !== null && $btFraud['status'] === 1) ? 'installed' : 'not installed', 'Card testing at checkout is Fraud Screen\'s job, not Bot Triage\'s.'];
+    $btAccess = $btPluginRow('AccessBlocker');
+    if ($btAccess !== null && $btAccess['status'] === 1) {
+        $btRows[] = ['Access Blocker plugin', 'installed', 'It can also refuse networks by name; Bot Triage doesn\'t read its API key.'];
+    }
+    $btRows[] = ['Prevent Spider Sessions', $btH(BotTriage::cfg('SESSION_BLOCK_SPIDERS', '?')), ''];
+    $btZc = (defined('PROJECT_VERSION_MAJOR') ? PROJECT_VERSION_MAJOR : '') . '.' . (defined('PROJECT_VERSION_MINOR') ? PROJECT_VERSION_MINOR : '');
+    $btRows[] = ['Core buy_now referer guard', version_compare(preg_replace('/[^0-9.]/', '', $btZc), '2.2.1', '>=') ? 'in core (2.2.1+)' : 'provided by Bot Triage', ''];
+    $btNews = (string)BotTriage::cfg('ACCOUNT_NEWSLETTER_STATUS', '1');
+    $btRows[] = ['Newsletter checkbox at signup', $btNews === '2' ? '<span class="bt-warn">pre-checked</span>' : 'not pre-checked',
+        $btNews === '2' ? 'Set Configuration, Customer Details, Show Newsletter Checkbox to 1 (Display Unchecked): bot accounts otherwise join your mailing list, and pre-checked boxes break some regulations.' : ''];
+    $btRows[] = ['Web server', $btH($_SERVER['SERVER_SOFTWARE'] ?? 'unknown'), ''];
+    $btEngine = $db->Execute("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $db->prepare_input(TABLE_BOT_TRIAGE_COUNTERS) . "' LIMIT 1");
+    $btRows[] = ['Counter table', $btEngine->EOF ? '?' : $btH($btEngine->fields['ENGINE']), ''];
+    $btCrawlers = 0;
+    foreach (BotTriage::data('crawlers') as $btList) {
+        $btCrawlers += is_array($btList) ? count($btList) : 0;
+    }
+    $btDc = BotTriage::data('datacenters');
+    $btRows[] = ['Shipped lists', $btCrawlers . ' search-engine ranges, ' . (count($btDc['v4'] ?? []) + count($btDc['v6'] ?? [])) . ' hosting-network ranges',
+        ($btCrawlers === 0 ? '<span class="bt-warn">The search-engine list is empty, so no crawler is exempt.</span>' : '')];
+    echo '<table class="table table-striped bt-table"><tbody>';
+    foreach ($btRows as $btR) {
+        echo '<tr><th style="width:28%">' . $btH($btR[0]) . '</th><td style="width:22%">' . $btR[1] . '</td><td>' . $btR[2] . '</td></tr>';
+    }
+    echo '</tbody></table>';
+}
+
+// ---------------------------------------------------------------- Activity
+if ($btTab === 'activity') {
+    $btSummary = $db->Execute(
+        "SELECT event, reason, COUNT(*) AS n, COUNT(DISTINCT ip_key) AS keys_n FROM " . TABLE_BOT_TRIAGE_EVENTS . "
+          WHERE created_at > DATE_SUB(NOW(), INTERVAL 1 DAY) GROUP BY event, reason ORDER BY n DESC"
+    );
+    echo '<h2>Last 24 Hours</h2><table class="table table-striped bt-table"><thead><tr><th>Event</th><th>Reason</th><th>Count</th><th>Addresses</th></tr></thead><tbody>';
+    if ($btSummary->EOF) {
+        echo '<tr><td colspan="4">' . BT_NONE . '</td></tr>';
+    }
+    foreach ($btSummary as $btRow) {
+        echo '<tr><td>' . $btH($btRow['event']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . (int)$btRow['n'] . '</td><td>' . (int)$btRow['keys_n'] . '</td></tr>';
+    }
+    echo '</tbody></table>';
+    $btEvents = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_EVENTS . " ORDER BY id DESC LIMIT 200");
+    echo '<h2>Latest 200</h2><table class="table table-striped bt-table"><thead><tr><th>When</th><th>Event</th><th>Reason</th><th>Address</th><th>Detail</th><th>Page</th><th>User Agent</th></tr></thead><tbody>';
+    if ($btEvents->EOF) {
+        echo '<tr><td colspan="7">' . BT_NONE . '</td></tr>';
+    }
+    foreach ($btEvents as $btRow) {
+        echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['event']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . $btH($btRow['ip'])
+            . '</td><td>' . $btH($btRow['detail']) . '</td><td>' . $btH(substr($btRow['page'], 0, 80)) . '</td><td>' . $btH(substr($btRow['user_agent'], 0, 80)) . '</td></tr>';
+    }
+    echo '</tbody></table>';
+}
+
+// ---------------------------------------------------------------- Bans
+if ($btTab === 'bans') {
+    $btBans = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE expires > " . time() . " ORDER BY expires DESC LIMIT 500");
+    echo '<table class="table table-striped bt-table"><thead><tr><th>Address</th><th>Reason</th><th>Until</th><th>Hits</th><th></th></tr></thead><tbody>';
+    if ($btBans->EOF) {
+        echo '<tr><td colspan="5">' . BT_NONE . '</td></tr>';
+    }
+    foreach ($btBans as $btRow) {
+        echo '<tr><td>' . $btH($btRow['k']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . $btH(date('Y-m-d H:i:s', (int)$btRow['expires'])) . '</td><td>' . (int)$btRow['hits'] . '</td><td>'
+            . zen_draw_form('bt_unban', FILENAME_BOT_TRIAGE, 'tab=bans&action=unban', 'post')
+            . zen_draw_hidden_field('k', $btRow['k'])
+            . '<button type="submit" class="btn btn-warning btn-sm">' . BT_BUTTON_UNBAN . '</button></form></td></tr>';
+    }
+    echo '</tbody></table>';
+}
+
+// ---------------------------------------------------------------- Lists
+if ($btTab === 'lists') {
+    echo zen_draw_form('bt_lists', FILENAME_BOT_TRIAGE, 'tab=lists&action=save_lists', 'post');
+    echo '<div class="row"><div class="col-sm-6"><h2>Whitelist</h2><p>Never counted, checked or refused.</p>'
+        . '<textarea name="whitelist" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) . '</textarea></div>'
+        . '<div class="col-sm-6"><h2>Block List</h2><p>Always refused (enforce mode).</p>'
+        . '<textarea name="blocklist" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST'))) . '</textarea></div></div>'
+        . '<p style="margin-top:10px"><button type="submit" class="btn btn-primary">' . BT_BUTTON_SAVE_LISTS . '</button></p></form>';
+    $btBlock = BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST');
+    if ($btBlock !== []) {
+        $btLines = "# Bot Triage block list (blocks at the web server, before PHP runs)\n<RequireAll>\n    Require all granted\n";
+        foreach ($btBlock as $btEntry) {
+            $btLines .= '    Require not ip ' . $btEntry . "\n";
+        }
+        $btLines .= "</RequireAll>\n";
+        $btOld = "# The same, in the older form for servers that need it\nOrder Allow,Deny\nAllow from all\n";
+        foreach ($btBlock as $btEntry) {
+            $btOld .= 'Deny from ' . $btEntry . "\n";
+        }
+        echo '<h2>.htaccess Lines</h2><p>Paste one of these into your store\'s root .htaccess to refuse the block list at the web server, which costs nothing. The first form is Apache 2.4\'s own and LiteSpeed honors it; use the second only on a server that needs it. Bot Triage never edits .htaccess itself.</p>'
+            . '<div class="bt-pre">' . $btH($btLines) . '</div><br><div class="bt-pre">' . $btH($btOld) . '</div>';
+    }
+}
+
+// ---------------------------------------------------------------- Signups
+if ($btTab === 'signups') {
+    $btSign = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " ORDER BY id DESC LIMIT 300");
+    echo '<table class="table table-striped bt-table"><thead><tr><th>When</th><th>Verdict</th><th>Reason</th><th>Customer</th><th>Email</th><th>Address</th><th>Network</th><th>Hosting</th></tr></thead><tbody>';
+    if ($btSign->EOF) {
+        echo '<tr><td colspan="8">' . BT_NONE . '</td></tr>';
+    }
+    foreach ($btSign as $btRow) {
+        $btCid = (int)$btRow['customers_id'];
+        echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['verdict']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>'
+            . ($btCid > 0 ? '<a href="' . $btH(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '">' . $btCid . '</a>' : '')
+            . '</td><td>' . $btH($btRow['email']) . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH($btRow['network']) . '</td><td>' . $btH($btRow['datacenter']) . '</td></tr>';
+    }
+    echo '</tbody></table>';
+}
+
+// ---------------------------------------------------------------- Suspect accounts
+if ($btTab === 'suspects') {
+    $btSus = $db->Execute(
+        "SELECT c.customers_id, c.customers_firstname, c.customers_lastname, c.customers_email_address,
+                ci.customers_info_date_account_created AS created, ci.customers_info_number_of_logons AS logons,
+                s.ip, s.datacenter, s.verdict, s.reason,
+                (SELECT COUNT(*) FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " s2
+                  WHERE s2.network = s.network AND s2.verdict IN ('accepted','would_refuse','created_elsewhere')
+                    AND s2.created_at BETWEEN DATE_SUB(s.created_at, INTERVAL 1 DAY) AND s.created_at) AS burst
+           FROM " . TABLE_CUSTOMERS . " c
+           JOIN " . TABLE_BOT_TRIAGE_SIGNUPS . " s ON s.customers_id = c.customers_id
+           LEFT JOIN " . TABLE_CUSTOMERS_INFO . " ci ON ci.customers_info_id = c.customers_id
+          WHERE NOT EXISTS (SELECT 1 FROM " . TABLE_ORDERS . " o WHERE o.customers_id = c.customers_id)
+            AND COALESCE(ci.customers_info_number_of_logons, 0) <= 2
+            AND (s.datacenter <> '' OR s.verdict = 'would_refuse')
+          ORDER BY s.created_at DESC LIMIT 500"
+    );
+    echo '<p>Accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over the daily signup caps while Bot Triage was watching. Bot Triage only knows about signups made while it was installed. Removing saves a file listing the accounts first, in your logs folder, and skips any account that has ordered in the meantime.</p>';
+    echo zen_draw_form('bt_suspects', FILENAME_BOT_TRIAGE, 'tab=suspects&action=export', 'post', 'id="bt-suspects"');
+    echo '<table class="table table-striped bt-table"><thead><tr><th></th><th>ID</th><th>Name</th><th>Email</th><th>Created</th><th>Logins</th><th>Address</th><th>Why Listed</th></tr></thead><tbody>';
+    if ($btSus->EOF) {
+        echo '<tr><td colspan="8">' . BT_NONE . '</td></tr>';
+    }
+    foreach ($btSus as $btRow) {
+        $btWhy = [];
+        if ($btRow['datacenter'] !== '') {
+            $btWhy[] = 'hosting network (' . $btRow['datacenter'] . ')';
+        }
+        if ($btRow['verdict'] === 'would_refuse') {
+            $btWhy[] = 'over a signup cap: ' . $btRow['reason'];
+        }
+        if ((int)$btRow['burst'] > 3) {
+            $btWhy[] = (int)$btRow['burst'] . ' signups from its network in 24 hours';
+        }
+        echo '<tr><td><input type="checkbox" name="cid[]" value="' . (int)$btRow['customers_id'] . '"></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
+            . $btH($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']) . '</td><td>' . $btH($btRow['customers_email_address']) . '</td><td>'
+            . $btH($btRow['created']) . '</td><td>' . (int)$btRow['logons'] . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH(implode('; ', $btWhy)) . '</td></tr>';
+    }
+    echo '</tbody></table>';
+    echo '<p><button type="submit" class="btn btn-default">' . BT_BUTTON_EXPORT . '</button> '
+        . '<button type="submit" class="btn btn-danger" formaction="' . $btH(zen_href_link(FILENAME_BOT_TRIAGE, 'tab=suspects&action=remove')) . '" onclick="return confirm(' . $btH(json_encode(BT_CONFIRM_REMOVE)) . ');">' . BT_BUTTON_REMOVE . '</button></p></form>';
+}
+?>
+</div>
+<?php require DIR_WS_INCLUDES . 'footer.php'; ?>
+</body>
+</html>
+<?php require DIR_WS_INCLUDES . 'application_bottom.php'; ?>

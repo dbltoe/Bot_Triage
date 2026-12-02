@@ -1,0 +1,20 @@
+<?php
+/**
+ * Bot Triage -- visitor-facing wording. Zen Cart loads this array file normally for the signup
+ * and cart messages; the gate (breakpoint 65, before languages load) reads it directly through
+ * BotTriage::text().
+ *
+ * @package  BotTriage
+ * @license  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GNU General Public License v2.0
+ */
+
+return [
+    'BOT_TRIAGE_REFUSED_TITLE' => 'Too Many Requests',
+    'BOT_TRIAGE_REFUSED_TEXT' => 'This connection has sent too many requests in a short time. Please wait a few minutes and try again.',
+    'BOT_TRIAGE_CHALLENGE_TITLE' => 'One Moment',
+    'BOT_TRIAGE_CHALLENGE_TEXT' => "Please confirm you're a person, then you'll go straight on to the page you asked for.",
+    'BOT_TRIAGE_CHALLENGE_BUTTON' => 'Continue',
+    'BOT_TRIAGE_CART_LIMIT_LOGIN' => 'Guest carts are limited to %s different items. Please log in, or create an account, to add more.',
+    'BOT_TRIAGE_SIGNUP_REFUSED' => "We couldn't create an account from this connection. If you're using a VPN or a hosting network, please turn it off and try again, or contact us.",
+    'BOT_TRIAGE_SIGNUP_TOO_MANY' => 'Too many accounts have been created from this connection today. Please try again tomorrow, or contact us.',
+];

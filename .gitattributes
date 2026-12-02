@@ -1,0 +1,18 @@
+# LF everywhere, so a Windows checkout can't hand a store a file that differs from the tested one.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.gz binary
+*.pdf binary
+
+# Never in a release archive: tests, research spikes, internal planning.
+tests             export-ignore
+spikes            export-ignore
+tools             export-ignore
+SCOPE.md          export-ignore
+SPIKES.md         export-ignore
