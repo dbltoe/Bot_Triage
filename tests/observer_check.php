@@ -3,7 +3,7 @@
  * The signup rules (auto.bot_triage_signup.php), driven through the notifier the way core's
  * create_account.php and Customer::create() drive them, against a fake database.
  *
- * Run with: enforce (default) | watch | relaxed | disabled
+ * Run with: enforce (default) | watch | relaxed | disabled | blocked
  *
  * Settings are constants, so each mode runs in its own process; the default run starts the others
  * and folds their results into its own.
@@ -20,6 +20,9 @@ define('BOT_TRIAGE_SIGNUP_NETWORK', $mode === 'relaxed' ? 'off' : 'refuse');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_IP', $mode === 'relaxed' ? '0' : '3');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', $mode === 'relaxed' ? '0' : '10');
 define('BOT_TRIAGE_WHITELIST', '20.0.0.99');
+// "blocked": a country and a network listed, for signups only (the default Applies To).
+define('BOT_TRIAGE_BLOCKED_COUNTRIES', $mode === 'blocked' ? 'PH' : '');
+define('BOT_TRIAGE_BLOCKED_NETWORKS', $mode === 'blocked' ? 'AS64500' : '');
 // No ABUSEIPDB_API_KEY: the shipped list alone decides, and nothing leaves the machine.
 
 require bt_plugin_dir() . '/catalog/includes/classes/observers/auto.bot_triage_signup.php';
@@ -36,9 +39,15 @@ check(HOME . ' is not a hosting network and ' . HOSTING . ' is', !BotTriage::inD
  * One create-account attempt: the validation notifier with the form's $error, then (if the form
  * passed) Customer::create()'s notifier with the new id. Returns [error, db, messages].
  */
-function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42)
+function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42, array $countryRow = [], array $networkRow = [])
 {
     $db = new BtDb();
+    if ($countryRow !== []) {
+        $db->answers["FROM zen_bot_triage_block_ranges WHERE kind = 'country'"] = [$countryRow];
+    }
+    if ($networkRow !== []) {
+        $db->answers["FROM zen_bot_triage_block_ranges WHERE kind = 'network'"] = [$networkRow];
+    }
     $db->answers['SELECT SUM(ip ='] = [['by_ip' => (string)$byIp, 'by_net' => (string)$byNet]];
     $GLOBALS['db'] = $db;
     $GLOBALS['messageStack'] = new BtMessageStack();
@@ -117,6 +126,26 @@ if ($mode === 'enforce') {
     bt_run_self(__FILE__, 'watch');
     bt_run_self(__FILE__, 'relaxed');
     bt_run_self(__FILE__, 'disabled');
+    bt_run_self(__FILE__, 'blocked');
+
+    section('nothing listed (the install default)');
+    check('no blocked-country or blocked-network lookup is made', bt_signup(HOME)[1]->matching('block_ranges') === []);
+} elseif ($mode === 'blocked') {
+    section('a blocked country and network, signups only, enforce mode');
+    $ph = ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/24')[1]];
+    [$error, $db, $messages] = bt_signup(HOME, 0, 0, false, 42, $ph);
+    check('a signup from the blocked country is refused: no account, no email', $error === true && $db->matching('UPDATE zen_bot_triage_signups SET customers_id') === []);
+    check('with the blocked-location message, not the VPN one', $messages === [['class' => 'create_account', 'message' => $lang['BOT_TRIAGE_SIGNUP_BLOCKED'], 'type' => 'error']]);
+    check('recorded as refused blocked_country, and the event names the country', strpos(bt_attempt_row($db), "'refused', 'blocked_country', ''") !== false
+        && count($db->matching("('signup_refused', 'blocked_country', '203.0.113.5', '203.0.113.5', 'o\\'brien@example.invalid (country PH)'")) === 1);
+    check('the daily caps aren\'t even counted once it\'s refused', $db->matching('SELECT SUM(ip =') === []);
+    [$error, $db] = bt_signup(HOME, 0, 0, false, 42, [], ['code' => '64500', 'ip_to' => BotTriage::range16('203.0.113.0/24')[1]]);
+    check('a signup from the blocked network is refused as blocked_network', $error === true && strpos(bt_attempt_row($db), "'refused', 'blocked_network', ''") !== false
+        && count($db->matching("(AS64500)'")) === 1);
+    [$error, $db] = bt_signup(HOME, 0, 0, false, 42, ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/30')[1]]);
+    check('an address past the end of the range found is not blocked', $error === false && strpos(bt_attempt_row($db), "'accepted'") !== false);
+    [$error, $db] = bt_signup('20.0.0.99', 0, 0, false, 42, $ph);
+    check('the whitelist wins: no lookup, accepted', $error === false && $db->matching('block_ranges') === []);
 } elseif ($mode === 'watch') {
     section('watch mode');
     [$error, $db, $messages] = bt_signup(HOSTING);

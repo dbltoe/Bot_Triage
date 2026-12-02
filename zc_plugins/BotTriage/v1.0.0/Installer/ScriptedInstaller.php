@@ -70,7 +70,7 @@ class ScriptedInstaller extends ScriptedInstallBase
             $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION_GROUP . " WHERE configuration_group_id = " . $groupId);
         }
         $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION . " WHERE configuration_key LIKE 'BOT\\_TRIAGE\\_%'");
-        foreach (['TABLE_BOT_TRIAGE_COUNTERS', 'TABLE_BOT_TRIAGE_BANS', 'TABLE_BOT_TRIAGE_EVENTS', 'TABLE_BOT_TRIAGE_DEFERRALS', 'TABLE_BOT_TRIAGE_SIGNUPS', 'TABLE_BOT_TRIAGE_IPINFO'] as $table) {
+        foreach (['TABLE_BOT_TRIAGE_COUNTERS', 'TABLE_BOT_TRIAGE_BANS', 'TABLE_BOT_TRIAGE_EVENTS', 'TABLE_BOT_TRIAGE_DEFERRALS', 'TABLE_BOT_TRIAGE_SIGNUPS', 'TABLE_BOT_TRIAGE_IPINFO', 'TABLE_BOT_TRIAGE_BLOCK_SOURCES', 'TABLE_BOT_TRIAGE_BLOCK_RANGES'] as $table) {
             $this->executeInstallerSql("DROP TABLE IF EXISTS " . constant($table));
         }
         $this->btLog('Bot Triage: uninstalled. Its settings, tables and logs were removed; no core file was ever changed.', 'warning');
@@ -180,6 +180,24 @@ class ScriptedInstaller extends ScriptedInstallBase
                 usage_type VARCHAR(64) NOT NULL DEFAULT '',
                 checked_at DATETIME NOT NULL,
                 PRIMARY KEY (ip)
+            ) ENGINE=InnoDB",
+            // The countries and networks the owner listed, as downloaded (one row each).
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " (
+                kind VARCHAR(8) NOT NULL,
+                code VARCHAR(12) NOT NULL,
+                name VARCHAR(128) NOT NULL DEFAULT '',
+                ranges INT UNSIGNED NOT NULL DEFAULT 0,
+                prefixes MEDIUMTEXT NOT NULL,
+                fetched_at DATETIME NOT NULL,
+                PRIMARY KEY (kind, code)
+            ) ENGINE=InnoDB",
+            // Their ranges merged, for one indexed read: addresses as 16 bytes (IPv4 mapped).
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_BLOCK_RANGES . " (
+                kind VARCHAR(8) NOT NULL,
+                ip_from BINARY(16) NOT NULL,
+                ip_to BINARY(16) NOT NULL,
+                code VARCHAR(12) NOT NULL,
+                PRIMARY KEY (kind, ip_from)
             ) ENGINE=InnoDB",
         ];
         foreach ($statements as $sql) {
@@ -291,6 +309,14 @@ class ScriptedInstaller extends ScriptedInstallBase
                 'Addresses or CIDR ranges that are never counted, checked or refused: your own office, your payment processor\'s callbacks, an uptime monitor. Separated by commas or new lines.', 110, $textarea),
             $key('BOT_TRIAGE_BLOCKLIST', 'Block List', '',
                 'Addresses or CIDR ranges that are always refused (in enforce mode). Tools &gt; Bot Triage also prints them as .htaccess lines, which is cheaper still.', 120, $textarea),
+            $key('BOT_TRIAGE_BLOCKED_COUNTRIES', 'Blocked Countries', '',
+                'Empty at install: Bot Triage never blocks a country you haven\'t listed. Two-letter country codes, separated by commas. <strong>Save them on Tools &gt; Bot Triage &gt; Lists</strong>, which downloads each country\'s addresses; a country added only here isn\'t blocked until you do. The whitelist always wins.', 122, $textarea),
+            $key('BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE', 'Blocked Countries Apply To', 'signups',
+                '<strong>signups</strong>: only new accounts from the listed countries are refused; visitors can still browse and check out as guests. <strong>storewide</strong>: the listed countries are refused on every storefront page. Search engines are never refused.', 124, $this->btSelect(['signups', 'storewide'])),
+            $key('BOT_TRIAGE_BLOCKED_NETWORKS', 'Blocked Networks (AS Numbers)', '',
+                'Empty at install. Networks by their public AS number (for example AS64500), separated by commas. <strong>Save them on Tools &gt; Bot Triage &gt; Lists</strong>, which downloads each network\'s addresses and shows its name; a network added only here isn\'t blocked until you do. The whitelist always wins.', 126, $textarea),
+            $key('BOT_TRIAGE_BLOCKED_NETWORKS_SCOPE', 'Blocked Networks Apply To', 'signups',
+                '<strong>signups</strong>: only new accounts from the listed networks are refused. <strong>storewide</strong>: the listed networks are refused on every storefront page. Search engines are never refused.', 128, $this->btSelect(['signups', 'storewide'])),
             $key('BOT_TRIAGE_BUYNOW_GUARD', 'Buy Now Referer Guard (Zen Cart Before 2.2.1)', 'true',
                 'On Zen Cart 1.5.8 through 2.2.0, refuse buy_now links that don\'t come from your own pages, as Zen Cart itself does from 2.2.1 on. Does nothing on 2.2.1 and later.', 130, $this->btSelect(['true', 'false'])),
             $key('BOT_TRIAGE_GUEST_CART_LINES', 'Guest Cart Line Limit', '0',

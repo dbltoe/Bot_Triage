@@ -86,14 +86,23 @@ $urls = array_values(array_unique(array_filter($m[0], static function ($u) {
     return strpos($u, 'https://www.gnu.org/') !== 0 && strpos($u, 'https://github.com/dbltoe/') !== 0;
 })));
 sort($urls);
-check('it only ever calls AbuseIPDB and Cloudflare Turnstile (' . implode(', ', $urls) . ')', $urls === [
+check('it only ever calls AbuseIPDB, Cloudflare Turnstile and ipverse\'s two public lists (' . implode(', ', $urls) . ')', $urls === [
     'https://api.abuseipdb.com/api/v2/check',
     'https://api.abuseipdb.com/api/v2/report',
     'https://challenges.cloudflare.com/turnstile/v0/api.js',
     'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    'https://raw.githubusercontent.com/ipverse/as-ip-blocks/master/as/',
+    'https://raw.githubusercontent.com/ipverse/geo-ip-blocks/master/country/',
 ]);
+check('a country or network code is checked before it goes into a download address',
+    strpos($core, "if (!preg_match(\$isCountry ? '/^[A-Z]{2}\$/' : '/^[1-9][0-9]{0,9}\$/', \$code)) {") !== false);
+check('the list downloads run only from the admin page, never for a visitor', strpos($admin, 'BotTriage::syncBlocks(') !== false
+    && strpos($gate, 'syncBlocks') === false && strpos($gate, 'fetchBlockSource') === false
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'syncBlocks') === false);
 check('certificate checks on, no redirects followed', strpos($core, 'CURLOPT_SSL_VERIFYPEER => true') !== false && strpos($core, 'CURLOPT_SSL_VERIFYHOST => 2') !== false && strpos($core, 'CURLOPT_FOLLOWLOCATION => false') !== false);
-check('short timeouts (3 s to connect, 5 s in all)', strpos($core, 'CURLOPT_CONNECTTIMEOUT => 3') !== false && strpos($core, 'CURLOPT_TIMEOUT => 5') !== false);
+check('short timeouts (3 s to connect, 5 s in all; only the admin\'s list download allows 30)', strpos($core, 'CURLOPT_CONNECTTIMEOUT => 3') !== false
+    && strpos($core, 'bool $post = false, int $timeout = 5): array') !== false && strpos($core, 'CURLOPT_TIMEOUT => max(1, $timeout)') !== false
+    && preg_match_all('~self::http\([^;]*?, (\d+)\);~', $core, $tm) === 1 && $tm[1] === ['30']);
 check('AbuseIPDB calls need the store\'s own key, and reports need the switch and enforce mode',
     strpos($core, "if (!self::enforcing() || !self::on('BOT_TRIAGE_ABUSEIPDB_REPORT') || self::abuseIpdbKey() === ''") !== false);
 check('a report goes out only for an address from a trusted source, public, once a day, under the cap',
@@ -129,9 +138,9 @@ check('a direct request gets an empty 404, then application_top does the login c
 preg_match_all("~\\\$btAction === '([a-z_]+)'~", $admin, $am);
 $actions = array_values(array_unique($am[1]));
 sort($actions);
-check('its actions are export, remove, save_lists, unban', $actions === ['export', 'remove', 'save_lists', 'unban']);
-check('every action needs a POST (with action= in the URL, the pair core\'s token check covers)', preg_match_all('~if \(\$btIsPost && (\(?\$btAction === \'[a-z_]+\'( \|\| \$btAction === \'[a-z_]+\'\))?)\) \{~', $admin) === 3);
-check('every form is drawn by zen_draw_form, which adds the securityToken (unban, lists, suspects)', substr_count($admin, '<form') === 0 && substr_count($admin, "zen_draw_form('bt_") === 3);
+check('its actions are export, refresh_blocks, remove, save_blocks, save_lists, unban', $actions === ['export', 'refresh_blocks', 'remove', 'save_blocks', 'save_lists', 'unban']);
+check('every action needs a POST (with action= in the URL, the pair core\'s token check covers)', preg_match_all('~if \(\$btIsPost && (\(?\$btAction === \'[a-z_]+\'( \|\| \$btAction === \'[a-z_]+\'\))?)\) \{~', $admin) === 4);
+check('every form is drawn by zen_draw_form, which adds the securityToken (unban, lists, blocks, refresh, suspects)', substr_count($admin, '<form') === 0 && substr_count($admin, "zen_draw_form('bt_") === 5);
 check('the tab is chosen from a fixed list', strpos($admin, "in_array(\$_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true)") !== false);
 check('account ids are cast to int before SQL', strpos($admin, 'if ((int)$btId > 0) {') !== false && strpos($admin, '$btIds[] = (int)$btId;') !== false);
 check('removal re-checks for orders and goes through core\'s Customer::delete()', strpos($admin, 'SELECT COUNT(*) AS n FROM " . TABLE_ORDERS . " WHERE customers_id = " . $btId') !== false
@@ -142,6 +151,7 @@ check('the export goes to the logs folder, never the web root', strpos($admin, "
 check('export cells that would run as spreadsheet formulas are quoted as text', strpos($admin, "strpos(\"=+-@\\t\\r\", \$btCell[0]) !== false) ? \"'\" . \$btCell : \$btCell;") !== false);
 bt_report('every value the admin page prints from the database is escaped', bt_scan(['admin/bot_triage.php' => $admin], '~\.\s*\$btRow\[\'(?!customers_id|n|hits|logons|keys_n)[a-z_]+\'\]~', [
     '~\(int\)\$btRow~', '~\$btH\(\$btRow~', '~\$btWhy\[\] = .*\$btRow\[\'(datacenter|reason)\'\]~',
+    '~\$btStored\[\$btRow\[\'kind\'\] \. \':\' \. \$btRow\[\'code\'\]\] = \$btRow;$~',   // an array key, not output
 ]));
 check('the list entries it prints are validated addresses, escaped', strpos($admin, 'BotTriage::validEntry($btEntry)') !== false && strpos($admin, "'<div class=\"bt-pre\">' . \$btH(\$btLines) . '</div>") !== false);
 

@@ -12,9 +12,10 @@ In order:
 2. An address on the **Whitelist** goes straight through.
 3. An address on the **Block List** is refused.
 4. Google, Bing, Apple and DuckDuckGo go straight through, recognized by the address lists those companies publish. A browser name alone never gets anyone through.
-5. Everything else is counted. An address over a limit, or already banned, is refused or sent to the human check.
+5. A country or network you've listed for the whole storefront is refused (see Blocked Countries and Networks below).
+6. Everything else is counted. An address over a limit, or already banned, is refused or sent to the human check.
 
-In watch mode, steps 3 and 5 only record what they would have done.
+In watch mode, steps 3, 5 and 6 only record what they would have done.
 
 ## Settings
 
@@ -63,6 +64,25 @@ Both take single addresses or CIDR ranges (IPv4 and IPv6), separated by commas o
 
 **The `.htaccess` lines** let the web server refuse those addresses before PHP even starts, which costs nothing. The first form (`<RequireAll>` with `Require not ip`) is Apache 2.4's own, and LiteSpeed honors it. The second (`Order` / `Deny from`) is the older Apache form, for servers that need it. Paste one form, not both, into your store's root `.htaccess`. Bot Triage never edits `.htaccess` itself. On nginx, use `deny` lines in the server configuration instead. Bot Triage's own block list keeps working whatever the web server does.
 
+### Blocked Countries and Networks
+
+| Setting | Default | Notes |
+|---|---|---|
+| Blocked Countries | (empty) | Two-letter country codes, separated by commas. |
+| Blocked Countries Apply To | signups | signups: only new accounts from the listed countries are refused. storewide: the listed countries are refused on every storefront page. |
+| Blocked Networks (AS Numbers) | (empty) | Hosting companies and providers by their public AS number (for example AS64500), separated by commas. |
+| Blocked Networks Apply To | signups | signups or storewide, as above. |
+
+Both lists start empty, and Bot Triage never blocks a country or network you haven't listed. A store that sells into a country simply leaves it off.
+
+**Save them on the Lists tab** of Tools > Bot Triage. Saving downloads each listed country's or network's address ranges from ipverse (free, CC0, updated daily) and keeps them in Bot Triage's own tables; each network's name is shown beside its number, so you can confirm it's the one you meant. **Refresh** downloads them all again, to pick up addresses they've gained since. A country or network added only on the Configuration page isn't blocked until you press Save on the Lists tab, and the Status tab warns about it. Taking one off works straight away from either page.
+
+- **Countries** are matched by where their address ranges are registered. A visitor using a VPN in another country isn't caught by country; blocking the VPN provider's network catches that.
+- **The whitelist always wins**, and Google, Bing, Apple and DuckDuckGo are never refused, even from a blocked country.
+- **On the whole storefront**, a refused visitor gets a short "Not Available" page with HTTP status 403, and no Retry-After, since waiting won't help. Each address is recorded in the Activity tab at most once an hour, not on every page.
+- **At signup**, a listed country or network is refused under either choice, with its own message, and the Signups tab shows the reason as blocked_country or blocked_network.
+- **The cost** is one indexed database read per storefront request for each list set to storewide, and nothing at all while the lists are empty or set to signups.
+
 ### Cart Guards
 
 | Setting | Default | Notes |
@@ -99,7 +119,7 @@ A report goes out only when all of these are true:
 - It's a public address, and it hasn't been reported in the last 24 hours.
 - The visitor crossed a limit and, if the human check is available, ignored or failed it and kept going. Without the human check, crossing a limit is the confirmation.
 
-Block-list refusals and signup refusals are never reported. Reporting sends the visitor's address and a one-line reason to AbuseIPDB, which publishes reports; mention it in your privacy policy if you switch it on.
+Block-list, blocked-country, blocked-network and signup refusals are never reported. Reporting sends the visitor's address and a one-line reason to AbuseIPDB, which publishes reports; mention it in your privacy policy if you switch it on.
 
 ### Housekeeping
 
@@ -113,7 +133,7 @@ Old records are removed a few hundred at a time during normal traffic, so there'
 
 ## The Status Tab
 
-Tools > Bot Triage > Status is the checklist. It shows your address as Bot Triage sees it, the proxy setting, Zen Cart's own `TRUSTED_PROXIES` (2.3 and 3.0), whether AbuseIPDB and its Defer to External Triage setting are on, whether the Turnstile keys are set, Fraud Screen, Zen Cart's Prevent Spider Sessions setting, the buy_now guard, the counter table's type and the size of the shipped lists.
+Tools > Bot Triage > Status is the checklist. It shows your address as Bot Triage sees it, the proxy setting, Zen Cart's own `TRUSTED_PROXIES` (2.3 and 3.0), whether AbuseIPDB and its Defer to External Triage setting are on, whether the Turnstile keys are set, Fraud Screen, the blocked countries and networks (with a warning for any that aren't downloaded yet), Zen Cart's Prevent Spider Sessions setting, the buy_now guard, the counter table's type and the size of the shipped lists.
 
 It also checks **Show Newsletter Checkbox** (Configuration > Customer Details). If it's set to 2, the box is pre-checked, so every bot account joins your mailing list; set it to 1 (Display Unchecked).
 
@@ -123,5 +143,6 @@ Bot Triage makes no outside calls unless you set it up to:
 
 - AbuseIPDB (`api.abuseipdb.com`): the signup network check and reports, only with an AbuseIPDB key.
 - Cloudflare (`challenges.cloudflare.com`): the human check, only with Turnstile keys.
+- ipverse's lists on GitHub (`raw.githubusercontent.com`): the address ranges of the countries and networks you block, only when you save or refresh them on the Lists tab. This happens from the admin page, never while a visitor waits.
 
-Every call has a short timeout (3 seconds to connect, 5 in all). If a service doesn't answer, the signup is judged by the shipped list alone, and a human check that can't be verified counts as not passed.
+Every call has a short timeout (3 seconds to connect, 5 in all; the list downloads allow 30, since a large country's list is a megabyte or more). If a service doesn't answer, the signup is judged by the shipped list alone, a human check that can't be verified counts as not passed, and a country or network that couldn't be downloaded is named in a message and isn't blocked until a later save or Refresh succeeds.

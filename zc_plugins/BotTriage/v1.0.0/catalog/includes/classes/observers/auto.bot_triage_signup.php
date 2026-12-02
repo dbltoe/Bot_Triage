@@ -6,7 +6,8 @@
  *
  *   NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK          core's Create Account form and One Page
  *       Checkout's registration form (1.5.8 to 3.0.0; OPC 2.6.4 and 2.7.0, spike S9). Runs the
- *       network check and the daily caps, records the attempt, and refuses (enforce mode) by
+ *       owner's blocked countries and networks, the hosting-network check and the daily caps,
+ *       records the attempt, and refuses (enforce mode) by
  *       setting the form's own $error, so no account row is written and no welcome email goes out.
  *   NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD   core's Customer::create(), which both forms
  *       use: ties the recorded attempt to the new customer id. Accounts made some other way
@@ -63,8 +64,18 @@ class zcObserverBotTriageSignup extends base
 
         $reason = '';
         $datacenter = '';
+        $blocked = '';
         if (!BotTriage::ipInList($ip, BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) {
-            if ((string)BotTriage::cfg('BOT_TRIAGE_SIGNUP_NETWORK', 'refuse') !== 'off') {
+            // Countries and networks the owner listed: refused at signup whichever "Applies To" is chosen.
+            foreach (['country', 'network'] as $kind) {
+                $code = BotTriage::blockedBy($ip, $kind);
+                if ($code !== '') {
+                    $reason = 'blocked_' . $kind;
+                    $blocked = BotTriage::blockLabel($kind, $code);
+                    break;
+                }
+            }
+            if ($reason === '' && (string)BotTriage::cfg('BOT_TRIAGE_SIGNUP_NETWORK', 'refuse') !== 'off') {
                 $datacenter = BotTriage::isDatacenter($ip);
                 if ($datacenter !== '') {
                     $reason = 'hosting_network';
@@ -101,7 +112,7 @@ class zcObserverBotTriageSignup extends base
         );
         BotTriage::$signupRowId = (int)BotTriage::db()->insert_ID();
         if ($reason !== '') {
-            BotTriage::logEvent($verdict === 'refused' ? 'signup_refused' : 'signup_would_refuse', $reason, $ip, $email);
+            BotTriage::logEvent($verdict === 'refused' ? 'signup_refused' : 'signup_would_refuse', $reason, $ip, $email . ($blocked !== '' ? " ($blocked)" : ''));
         }
 
         if ($verdict !== 'refused') {
@@ -109,7 +120,7 @@ class zcObserverBotTriageSignup extends base
         }
         $error = true;
         BotTriage::$signupRowId = 0;
-        $message = BotTriage::text($reason === 'hosting_network' ? 'BOT_TRIAGE_SIGNUP_REFUSED' : 'BOT_TRIAGE_SIGNUP_TOO_MANY');
+        $message = BotTriage::text($blocked !== '' ? 'BOT_TRIAGE_SIGNUP_BLOCKED' : ($reason === 'hosting_network' ? 'BOT_TRIAGE_SIGNUP_REFUSED' : 'BOT_TRIAGE_SIGNUP_TOO_MANY'));
         if (isset($GLOBALS['messageStack']) && is_object($GLOBALS['messageStack'])) {
             $GLOBALS['messageStack']->add('create_account', $message, 'error');
         }

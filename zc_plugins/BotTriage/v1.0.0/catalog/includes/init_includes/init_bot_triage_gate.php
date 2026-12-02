@@ -8,7 +8,8 @@
  *   3. the whitelist: let through
  *   4. the block list: refused (enforce mode)
  *   5. a search engine, by the engines' own published address lists: let through
- *   6. the rate limits: one write and one read on the counter table (spike S3), then
+ *   6. a country or network the owner listed for the whole storefront: refused with 403 (enforce)
+ *   7. the rate limits: one write and one read on the counter table (spike S3), then
  *      an active ban, or a limit crossed, means refused or sent to the Turnstile check
  *
  * Watch mode (the install default) records what would have been refused and lets everything
@@ -39,11 +40,15 @@ BotTriage::defineTables();
     $now = time();
     $isAjax = defined('IS_AJAX_REQUEST') || basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) === 'ajax.php';
 
-    // The page sent instead of the store's: a refusal (429) or the Turnstile check (429).
+    // The page sent instead of the store's: a refusal (429), the Turnstile check (429), or a
+    // blocked country or network (403: waiting won't help, so no Retry-After).
     $respond = static function (string $kind, int $retryAfter) use ($ip) {
+        $titleKey = $kind === 'challenge' ? 'BOT_TRIAGE_CHALLENGE_TITLE' : ($kind === 'blocked' ? 'BOT_TRIAGE_NOT_AVAILABLE_TITLE' : 'BOT_TRIAGE_REFUSED_TITLE');
         if (!headers_sent()) {
-            http_response_code(429);
-            header('Retry-After: ' . max(1, $retryAfter));
+            http_response_code($kind === 'blocked' ? 403 : 429);
+            if ($kind !== 'blocked') {
+                header('Retry-After: ' . max(1, $retryAfter));
+            }
             header('Cache-Control: no-store');
             header('Content-Type: text/html; charset=utf-8');
             header('X-Robots-Tag: noindex');
@@ -54,7 +59,7 @@ BotTriage::defineTables();
         $return = (string)($_SERVER['REQUEST_URI'] ?? '/');
         echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . $h(BotTriage::text($kind === 'challenge' ? 'BOT_TRIAGE_CHALLENGE_TITLE' : 'BOT_TRIAGE_REFUSED_TITLE')) . '</title>';
+            . '<title>' . $h(BotTriage::text($titleKey)) . '</title>';
         if ($kind === 'challenge') {
             echo '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>';
         }
@@ -71,6 +76,9 @@ BotTriage::defineTables();
                 . '<div class="cf-turnstile" data-sitekey="' . $h($keys['site'] ?? '') . '" data-callback="btDone"></div>'
                 . '<p><button type="submit">' . $h(BotTriage::text('BOT_TRIAGE_CHALLENGE_BUTTON')) . '</button></p>'
                 . '</form><script>function btDone(){document.forms[0].submit();}</script>';
+        } elseif ($kind === 'blocked') {
+            echo '<h1>' . $h(BotTriage::text('BOT_TRIAGE_NOT_AVAILABLE_TITLE')) . '</h1>'
+                . '<p>' . $h(BotTriage::text('BOT_TRIAGE_NOT_AVAILABLE_TEXT')) . '</p>';
         } else {
             echo '<h1>' . $h(BotTriage::text('BOT_TRIAGE_REFUSED_TITLE')) . '</h1>'
                 . '<p>' . $h(BotTriage::text('BOT_TRIAGE_REFUSED_TEXT')) . '</p>';
@@ -127,7 +135,25 @@ BotTriage::defineTables();
         return;
     }
 
-    // 6. Rate limits: one write, one read.
+    // 6. Blocked countries and networks, only those the owner listed with "Whole Storefront"
+    //    (both lists are empty at install, so this costs nothing until then). Recorded once an
+    //    hour per address, since a blocked visitor is refused on every page.
+    foreach (['country', 'network'] as $kind) {
+        if (BotTriage::blockScope($kind) !== 'storewide') {
+            continue;
+        }
+        $code = BotTriage::blockedBy($ip, $kind);
+        if ($code === '') {
+            continue;
+        }
+        BotTriage::logEventHourly(BotTriage::enforcing() ? 'refused' : 'would_refuse', 'blocked_' . $kind, $ip, BotTriage::blockLabel($kind, $code));
+        if (BotTriage::enforcing()) {
+            $respond('blocked', 0);
+        }
+        return;
+    }
+
+    // 7. Rate limits: one write, one read.
     $k = BotTriage::esc($key);
     if ($isAjax) {
         $insert = "($now, 0, $now, 0, $now, 1, $now, 1)";

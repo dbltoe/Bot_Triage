@@ -3,7 +3,8 @@
  * The storefront gate (init_bot_triage_gate.php) against a fake database: what it counts, and
  * what it decides from the counts it reads back.
  *
- * Run with: watch (default) | enforce-ajax-minute | enforce-page | enforce-banned
+ * Run with: watch (default) | enforce-ajax-minute | enforce-page | enforce-banned | enforce-country
+ *           | country-watch | country-signups
  *
  * In watch mode the gate never stops the request, so every scenario runs in this process. In
  * enforce mode a refusal ends the request with exit, so each enforce scenario runs in a child
@@ -16,8 +17,11 @@ $mode = $argv[1] ?? 'watch';
 define('IS_ADMIN_FLAG', false);
 define('DB_PREFIX', 'zen_');
 define('BOT_TRIAGE_STATUS', 'true');
-define('BOT_TRIAGE_MODE', $mode === 'watch' ? 'watch' : 'enforce');
+define('BOT_TRIAGE_MODE', in_array($mode, ['watch', 'country-watch', 'country-signups'], true) ? 'watch' : 'enforce');
 define('BOT_TRIAGE_ON_LIMIT', 'refuse');
+// Blocked countries: none in the main run (the install default); PH in the country runs.
+define('BOT_TRIAGE_BLOCKED_COUNTRIES', in_array($mode, ['country-watch', 'country-signups', 'enforce-country'], true) ? 'PH' : '');
+define('BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE', $mode === 'country-signups' ? 'signups' : 'storewide');
 define('BOT_TRIAGE_WHITELIST', '198.51.100.0/24');
 define('BOT_TRIAGE_BLOCKLIST', '192.0.2.66');
 define('BOT_TRIAGE_SECRET', 'gate-check-secret');
@@ -27,11 +31,19 @@ const VISITOR = '203.0.113.5';
 
 /**
  * One request through the gate. $counts is the counter row the database "reads back" after the
- * write; $expires a ban's expiry (0 = none). Returns the fake database.
+ * write; $expires a ban's expiry (0 = none); $block the blocked-ranges row the lookup finds ([] =
+ * none); $seenThisHour whether this address was already recorded for that block in the last hour.
+ * Returns the fake database.
  */
-function bt_gate($ip, $ajax, array $counts = [], $expires = 0)
+function bt_gate($ip, $ajax, array $counts = [], $expires = 0, array $block = [], $seenThisHour = false)
 {
     $db = new BtDb();
+    if ($block !== []) {
+        $db->answers['FROM zen_bot_triage_block_ranges'] = [$block];
+    }
+    if ($seenThisHour) {
+        $db->answers['SELECT 1 FROM zen_bot_triage_events'] = [['1' => '1']];
+    }
     $row = array_merge(['b_count' => 1, 'm_count' => 1, 'a_count' => 0, 'am_count' => 0], $counts);
     $row['expires'] = $expires ?: null;
     $db->answers['SELECT c.b_count, c.m_count, c.a_count, c.am_count, b.expires'] = [$row];
@@ -54,6 +66,15 @@ function bt_counter_write(BtDb $db)
 function bt_events(BtDb $db)
 {
     return $db->matching('INSERT INTO zen_bot_triage_events');
+}
+
+/** What the lookup reads back for an address in PH's 203.0.113.0/24. */
+function bt_ph_row()
+{
+    if (!class_exists('BotTriage', false)) {
+        require bt_plugin_dir() . '/shared/BotTriage.php';
+    }
+    return ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/24')[1]];
 }
 
 if ($mode === 'watch') {
@@ -95,9 +116,30 @@ if ($mode === 'watch') {
     $db = bt_gate('192.0.2.66', false);
     check('a block-listed address is recorded (would_refuse blocklist) and not counted', count($db->matching("('would_refuse', 'blocklist'")) === 1 && bt_counter_write($db) === '');
 
-    foreach (['enforce-ajax-minute', 'enforce-page', 'enforce-banned'] as $child) {
+    section('blocked countries and networks, none listed (the install default)');
+    check('no lookup is made at all, so an empty list costs nothing', bt_gate(VISITOR, false)->matching('block_ranges') === []);
+
+    foreach (['enforce-ajax-minute', 'enforce-page', 'enforce-banned', 'enforce-country', 'country-watch', 'country-signups'] as $child) {
         bt_run_self(__FILE__, $child);
     }
+} elseif ($mode === 'country-watch') {
+    section('a blocked country on the whole storefront, watch mode');
+    $db = bt_gate(VISITOR, false, [], 0, bt_ph_row());
+    $ev = bt_events($db);
+    check('recorded as would_refuse blocked_country, naming the country', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'blocked_country', '203.0.113.5', '203.0.113.5', 'country PH'") !== false);
+    check('and not counted toward the rate limits', bt_counter_write($db) === '');
+    check('recorded at most once an hour per address', bt_events(bt_gate(VISITOR, false, [], 0, bt_ph_row(), true)) === []);
+    check('the lookup is one read, keyed on the address as 16 bytes', count($db->matching("SELECT code, ip_to FROM zen_bot_triage_block_ranges WHERE kind = 'country' AND ip_from <= X'00000000000000000000ffffcb007105' ORDER BY ip_from DESC LIMIT 1")) === 1);
+    $db = bt_gate(VISITOR, false, [], 0, ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/30')[1]]);
+    check('a range that ends before the address is no match: counted as usual', bt_events($db) === [] && bt_counter_write($db) !== '');
+    check('a country found but no longer listed is no match', bt_events(bt_gate(VISITOR, false, [], 0, ['code' => 'HK', 'ip_to' => BotTriage::range16('203.0.113.0/24')[1]])) === []);
+    check('a whitelisted address is never looked up', bt_gate('198.51.100.7', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
+    check('nor is a search engine (Googlebot, by its published list)', bt_gate('66.249.66.1', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
+    check('the network list is empty, so it is never looked up', bt_gate(VISITOR, false)->matching("kind = 'network'") === []);
+} elseif ($mode === 'country-signups') {
+    section('a blocked country for signups only');
+    $db = bt_gate(VISITOR, false, [], 0, bt_ph_row());
+    check('the gate never looks it up: browsing and guest checkout are untouched', $db->matching('block_ranges') === [] && bt_events($db) === [] && bt_counter_write($db) !== '');
 } else {
     // Enforce: the gate exits on a refusal; report what it wrote as the request ends.
     register_shutdown_function(static function () use ($mode) {
@@ -111,6 +153,12 @@ if ($mode === 'watch') {
             check('recorded as refused, and handed to AbuseIPDB as a block', count($db->matching("('refused', 'ajax_minute_limit'")) === 1 && count($db->matching("INSERT INTO zen_bot_triage_deferrals")) === 1);
         } elseif ($mode === 'enforce-page') {
             check('a page burst over 20 is refused', strpos($out, '<title>Too Many Requests</title>') !== false && count($db->matching("'burst_limit', ")) >= 2);
+        } elseif ($mode === 'enforce-country') {
+            check('a blocked country on the whole storefront gets the plain Not Available page', strpos($out, '<title>Not Available</title>') !== false
+                && strpos($out, 'isn&#039;t available from your location or network') !== false && strpos($out, 'Too Many Requests') === false);
+            check('recorded as refused blocked_country, with no ban and no count (nothing to wait out)', count($db->matching("('refused', 'blocked_country'")) === 1
+                && $db->matching('zen_bot_triage_bans (') === [] && bt_counter_write($db) === '');
+            check('and never reported to AbuseIPDB or handed over as a deferral', $db->matching('zen_bot_triage_deferrals') === []);
         } else {
             check('a banned address is refused before anything else is decided', strpos($out, '<title>Too Many Requests</title>') !== false && $db->matching('zen_bot_triage_events') === []);
         }
@@ -121,6 +169,8 @@ if ($mode === 'watch') {
         bt_gate(VISITOR, true, ['a_count' => 30, 'am_count' => 121]);
     } elseif ($mode === 'enforce-page') {
         bt_gate(VISITOR, false, ['b_count' => 21, 'm_count' => 21]);
+    } elseif ($mode === 'enforce-country') {
+        bt_gate(VISITOR, false, [], 0, bt_ph_row());
     } else {
         bt_gate(VISITOR, false, ['b_count' => 2, 'm_count' => 2], time() + 600);
     }
@@ -130,4 +180,4 @@ if ($mode === 'watch') {
     exit(1);
 }
 
-bt_done('gate behaves (watch)');
+bt_done("gate behaves ($mode)");

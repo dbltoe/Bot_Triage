@@ -74,6 +74,52 @@ if ($btIsPost && $btAction === 'save_lists') {
     zen_redirect($btUrl('lists'));
 }
 
+if ($btIsPost && ($btAction === 'save_blocks' || $btAction === 'refresh_blocks')) {
+    @set_time_limit(300);   // each listed country or network is two downloads
+    $btSaveCfg = static function ($key, $value) use ($db) {
+        $db->Execute(
+            "UPDATE " . TABLE_CONFIGURATION . " SET configuration_value = '" . $db->prepare_input($value) . "', last_modified = NOW()
+              WHERE configuration_key = '" . $db->prepare_input($key) . "' LIMIT 1"
+        );
+    };
+    if ($btAction === 'save_blocks') {
+        $btSkipped = [];
+        foreach (['country' => 'BOT_TRIAGE_BLOCKED_COUNTRIES', 'network' => 'BOT_TRIAGE_BLOCKED_NETWORKS'] as $btKind => $btCfg) {
+            [$btCodes, $btBad] = BotTriage::parseCodes(html_entity_decode((string)($_POST[$btKind . '_codes'] ?? ''), ENT_QUOTES, 'UTF-8'), $btKind);
+            $btSkipped = array_merge($btSkipped, $btBad);
+            $btSaveCfg($btCfg, implode(', ', $btKind === 'country' ? $btCodes : array_map(static function ($c) {
+                return 'AS' . $c;
+            }, $btCodes)));
+            $btScope = ($_POST[$btKind . '_scope'] ?? '') === 'storewide' ? 'storewide' : 'signups';
+            $btSaveCfg($btCfg . '_SCOPE', $btScope);
+        }
+        if ($btSkipped !== []) {
+            $messageStack->add_session(sprintf(BT_SKIPPED_CODES, $btH(implode(', ', array_slice(array_unique($btSkipped), 0, 20)))), 'warning');
+        }
+    }
+    // The settings were just written: read them back fresh, not from this request's constants.
+    $btFresh = $db->Execute(
+        "SELECT configuration_key, configuration_value FROM " . TABLE_CONFIGURATION . "
+          WHERE configuration_key IN ('BOT_TRIAGE_BLOCKED_COUNTRIES', 'BOT_TRIAGE_BLOCKED_NETWORKS')"
+    );
+    $btValues = [];
+    foreach ($btFresh as $btRow) {
+        $btValues[$btRow['configuration_key']] = (string)$btRow['configuration_value'];
+    }
+    $btFailed = [];
+    foreach (['country' => 'BOT_TRIAGE_BLOCKED_COUNTRIES', 'network' => 'BOT_TRIAGE_BLOCKED_NETWORKS'] as $btKind => $btCfg) {
+        foreach (BotTriage::syncBlocks($btKind, $btAction === 'refresh_blocks', $btValues[$btCfg] ?? '') as $btCode => $btWhy) {
+            $btFailed[] = BotTriage::blockLabel($btKind, $btCode) . ': ' . $btWhy;
+        }
+    }
+    zen_record_admin_activity('Bot Triage: blocked countries / networks ' . ($btAction === 'save_blocks' ? 'saved' : 'refreshed') . '.', 'info');
+    $messageStack->add_session($btAction === 'save_blocks' ? BT_SAVED_BLOCKS : BT_REFRESHED_BLOCKS, 'success');
+    if ($btFailed !== []) {
+        $messageStack->add_session(sprintf(BT_BLOCK_FAILED, $btH(implode('; ', $btFailed))), 'error');
+    }
+    zen_redirect($btUrl('lists'));
+}
+
 if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
     $btIds = [];
     foreach ((array)($_POST['cid'] ?? []) as $btId) {
@@ -216,7 +262,25 @@ if ($btTab === 'status') {
     $btRows[] = ['Fraud Screen Plugin', ($btFraud !== null && $btFraud['status'] === 1) ? 'installed' : 'not installed', 'Card testing at checkout is Fraud Screen\'s job, not Bot Triage\'s.'];
     $btAccess = $btPluginRow('AccessBlocker');
     if ($btAccess !== null && $btAccess['status'] === 1) {
-        $btRows[] = ['Access Blocker Plugin', 'installed', 'It can also refuse networks by name; Bot Triage doesn\'t read its API key.'];
+        $btRows[] = ['Access Blocker Plugin', 'installed', 'It can also refuse countries and networks by name; Bot Triage doesn\'t read its API key. Bot Triage\'s own Blocked Countries and Blocked Networks (Lists tab) need no key.'];
+    }
+    foreach (['country' => 'Blocked Countries', 'network' => 'Blocked Networks'] as $btKind => $btLabel) {
+        $btCodes = BotTriage::blockCodes($btKind);
+        if ($btCodes === []) {
+            $btRows[] = [$btLabel, 'none', ''];
+            continue;
+        }
+        $btMissing = [];
+        foreach ($btCodes as $btCode) {
+            $btHave = $db->Execute("SELECT 1 FROM " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " WHERE kind = '$btKind' AND code = '" . $db->prepare_input($btCode) . "' LIMIT 1");
+            if ($btHave->EOF) {
+                $btMissing[] = BotTriage::blockLabel($btKind, $btCode);
+            }
+        }
+        $btRows[] = [$btLabel, $btH(implode(', ', array_map(static function ($c) use ($btKind) {
+            return $btKind === 'country' ? $c : 'AS' . $c;
+        }, $btCodes))) . ' (' . (BotTriage::blockScope($btKind) === 'storewide' ? 'whole storefront' : 'signups only') . ')',
+            $btMissing === [] ? '' : '<span class="bt-warn">Not downloaded yet, so not blocked: ' . $btH(implode(', ', $btMissing)) . '. Open the Lists tab and press Save.</span>'];
     }
     $btRows[] = ['Prevent Spider Sessions', $btH(BotTriage::cfg('SESSION_BLOCK_SPIDERS', '?')), ''];
     $btZc = (defined('PROJECT_VERSION_MAJOR') ? PROJECT_VERSION_MAJOR : '') . '.' . (defined('PROJECT_VERSION_MINOR') ? PROJECT_VERSION_MINOR : '');
@@ -305,6 +369,59 @@ if ($btTab === 'lists') {
         echo '<h2>.htaccess Lines</h2><p>Paste one of these into your store\'s root .htaccess to refuse the block list at the web server, which costs nothing. The first form is Apache 2.4\'s own and LiteSpeed honors it; use the second only on a server that needs it. Bot Triage never edits .htaccess itself.</p>'
             . '<div class="bt-pre">' . $btH($btLines) . '</div><br><div class="bt-pre">' . $btH($btOld) . '</div>';
     }
+
+    // Blocked countries and networks: empty unless the owner lists some.
+    $btScopeSelect = static function ($name, $value) use ($btH) {
+        $out = '<select name="' . $name . '" class="form-control">';
+        foreach (['signups' => BT_SCOPE_SIGNUPS, 'storewide' => BT_SCOPE_STOREWIDE] as $btV => $btL) {
+            $out .= '<option value="' . $btV . '"' . ($btV === $value ? ' selected' : '') . '>' . $btH($btL) . '</option>';
+        }
+        return $out . '</select>';
+    };
+    $btNetworksText = implode(', ', array_map(static function ($c) {
+        return 'AS' . $c;
+    }, BotTriage::blockCodes('network')));
+    echo '<h2>' . BT_HEADING_BLOCKS . '</h2><p>' . BT_BLOCKS_INTRO . '</p>';
+    echo zen_draw_form('bt_blocks', FILENAME_BOT_TRIAGE, 'tab=lists&action=save_blocks', 'post');
+    echo '<div class="row"><div class="col-sm-6"><h3>' . BT_HEADING_COUNTRIES . '</h3><p>' . BT_COUNTRIES_HELP . '</p>'
+        . '<textarea name="country_codes" rows="3" class="form-control">' . $btH(implode(', ', BotTriage::blockCodes('country'))) . '</textarea>'
+        . '<label style="margin-top:6px">' . BT_APPLIES_TO . '</label>' . $btScopeSelect('country_scope', BotTriage::blockScope('country')) . '</div>'
+        . '<div class="col-sm-6"><h3>' . BT_HEADING_NETWORKS . '</h3><p>' . BT_NETWORKS_HELP . '</p>'
+        . '<textarea name="network_codes" rows="3" class="form-control">' . $btH($btNetworksText) . '</textarea>'
+        . '<label style="margin-top:6px">' . BT_APPLIES_TO . '</label>' . $btScopeSelect('network_scope', BotTriage::blockScope('network')) . '</div></div>'
+        . '<p style="margin-top:10px"><button type="submit" class="btn btn-primary">' . BT_BUTTON_SAVE_BLOCKS . '</button></p></form>';
+
+    $btStored = [];
+    foreach ($db->Execute("SELECT kind, code, name, ranges, fetched_at FROM " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " ORDER BY kind, code") as $btRow) {
+        $btStored[$btRow['kind'] . ':' . $btRow['code']] = $btRow;
+    }
+    $btCountryNames = [];
+    if (BotTriage::blockCodes('country') !== []) {
+        $btIn = "'" . implode("','", array_map([$db, 'prepare_input'], BotTriage::blockCodes('country'))) . "'";
+        foreach ($db->Execute("SELECT countries_iso_code_2, countries_name FROM " . TABLE_COUNTRIES . " WHERE countries_iso_code_2 IN ($btIn)") as $btRow) {
+            $btCountryNames[$btRow['countries_iso_code_2']] = $btRow['countries_name'];
+        }
+    }
+    $btListed = [];
+    foreach (['country', 'network'] as $btKind) {
+        foreach (BotTriage::blockCodes($btKind) as $btCode) {
+            $btListed[] = [$btKind, $btCode];
+        }
+    }
+    if ($btListed !== []) {
+        echo '<div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>' . BT_COL_LISTED . '</th><th>' . BT_COL_NAME . '</th><th>' . BT_COL_APPLIES . '</th><th>' . BT_COL_RANGES . '</th><th>' . BT_COL_DOWNLOADED . '</th></tr></thead><tbody>';
+        foreach ($btListed as [$btKind, $btCode]) {
+            $btRow = $btStored[$btKind . ':' . $btCode] ?? null;
+            $btName = $btKind === 'country' ? ($btCountryNames[$btCode] ?? ($btRow['name'] ?? '')) : ($btRow['name'] ?? '');
+            echo '<tr><td>' . $btH(BotTriage::blockLabel($btKind, $btCode)) . '</td><td>' . $btH($btName) . '</td><td>'
+                . $btH(BotTriage::blockScope($btKind) === 'storewide' ? BT_SCOPE_STOREWIDE : BT_SCOPE_SIGNUPS) . '</td><td>'
+                . ($btRow === null ? '<span class="bt-warn">' . BT_NOT_DOWNLOADED . '</span>' : (int)$btRow['ranges']) . '</td><td>'
+                . $btH($btRow['fetched_at'] ?? '') . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        echo zen_draw_form('bt_refresh', FILENAME_BOT_TRIAGE, 'tab=lists&action=refresh_blocks', 'post')
+            . '<p><button type="submit" class="btn btn-default">' . BT_BUTTON_REFRESH_BLOCKS . '</button> ' . BT_REFRESH_HELP . '</p></form>';
+    }
 }
 
 // ---------------------------------------------------------------- Signups
@@ -352,7 +469,7 @@ if ($btTab === 'suspects') {
             $btWhy[] = 'hosting network (' . $btRow['datacenter'] . ')';
         }
         if ($btRow['verdict'] === 'would_refuse') {
-            $btWhy[] = 'over a signup cap: ' . $btRow['reason'];
+            $btWhy[] = (strpos((string)$btRow['reason'], '_cap') !== false ? 'over a signup cap: ' : 'would have been refused: ') . $btRow['reason'];
         }
         if ((int)$btRow['burst'] > 3) {
             $btWhy[] = (int)$btRow['burst'] . ' signups from its network in 24 hours';

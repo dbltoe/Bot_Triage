@@ -13,12 +13,14 @@ Bot Triage stops fake-cart and flood bots before they cost your store anything. 
 - **Whitelist and block list.** Your own addresses are never counted. Known bad ones are always refused, and the admin page prints them as .htaccess lines so the web server can refuse them for free.
 - **Cart guards.** On Zen Cart 1.5.8 through 2.2.0 it adds the buy_now referer check that Zen Cart has had built in since 2.2.1. There's also an optional limit on how many different products a guest can put in a cart.
 - **Signup rules against bogus accounts.** New accounts from hosting, datacenter and VPN networks are refused, with a daily cap per address and per network. Every attempt is recorded, and a Suspect Accounts list lets you export and remove the fakes.
+- **Blocked countries and networks, only the ones you list.** Both lists start empty, so no country or network is ever blocked unless you add it. Add a country by its two-letter code, or a hosting company by its AS number, for signups only or for the whole storefront. When you save, Bot Triage downloads their address ranges and shows each network's name, so you can confirm it's the one you meant.
 - **Works with AbuseIPDB.** Bot Triage is the companion AbuseIPDB looks for. AbuseIPDB skips its lookups (which count against your AbuseIPDB daily quota) for visitors Bot Triage has already handled and shows them with a gray "Deferred" badge in Who's Online. Optionally, Bot Triage can report confirmed abusers back to AbuseIPDB.
 - **Watch mode first.** Bot Triage installs in Watch mode: it records what it would refuse and refuses nothing. Look at the Activity tab for a few days, then switch to Enforce.
 
 ## What It Doesn't Do
 
-- It doesn't replace Cloudflare's own rules or AbuseIPDB's reputation and country blocking. Use them together.
+- It doesn't replace Cloudflare's own rules or AbuseIPDB's reputation checks. Use them together.
+- It never blocks a country or network you haven't listed.
 - It doesn't check card payments. Card testing at checkout is Fraud Screen's job.
 - It never edits .htaccess, configure.php or any other file outside its own folder.
 
@@ -51,6 +53,10 @@ All settings are under Configuration > Bot Triage.
 | Human Check Lasts (Minutes) | 30 | How long a passed check is trusted |
 | Whitelist | (empty) | Never counted or refused |
 | Block List | (empty) | Always refused |
+| Blocked Countries | (empty) | Two-letter codes; save them on Tools > Bot Triage > Lists |
+| Blocked Countries Apply To | signups | signups or storewide |
+| Blocked Networks (AS Numbers) | (empty) | AS numbers; save them on Tools > Bot Triage > Lists |
+| Blocked Networks Apply To | signups | signups or storewide |
 | Buy Now Referer Guard (Zen Cart Before 2.2.1) | true | Core's buy_now rule for older stores |
 | Guest Cart Line Limit | 0 | Different products a guest may add; 0 is off |
 | Signups From Hosting Networks | refuse | refuse or off |
@@ -69,7 +75,7 @@ Tools > Bot Triage has six tabs:
 - **Status:** what's set up and what's missing, including your address as Bot Triage sees it, Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox and the shipped lists.
 - **Activity:** counts for the last 24 hours and the latest 200 refusals and would-refusals.
 - **Bans:** current bans, each with a Lift Ban button.
-- **Lists:** the whitelist and block list, plus the .htaccess lines for the block list.
+- **Lists:** the whitelist and block list, plus the .htaccess lines for the block list. Below them, the blocked countries and networks, each with its name, how many address ranges it has and when they were downloaded, and a Refresh button.
 - **Signups:** every create-account attempt, with its verdict.
 - **Suspect Accounts:** accounts with no orders, two or fewer logins, and a flag from signup. Export them, or export and remove them. The export is always saved first, in your logs folder.
 
@@ -93,7 +99,7 @@ See `CHANGELOG.md`. Version 1.0.0 is the first release.
 
 ## Credits
 
-Bot Triage's list of hosting and VPN networks is built from two MIT-licensed lists, X4BNet's lists_vpn (https://github.com/X4BNet/lists_vpn, Copyright (c) X4B) and brianhama's bad-asn-list (https://github.com/brianhama/bad-asn-list, Copyright (c) Brian Hamachek), turned into address ranges with ipverse's as-ip-blocks (https://github.com/ipverse/as-ip-blocks, public domain, CC0). Search engines are recognized by the address lists Google, Bing, Apple and DuckDuckGo publish, and Cloudflare by its own published ranges.
+Bot Triage's list of hosting and VPN networks is built from two MIT-licensed lists, X4BNet's lists_vpn (https://github.com/X4BNet/lists_vpn, Copyright (c) X4B) and brianhama's bad-asn-list (https://github.com/brianhama/bad-asn-list, Copyright (c) Brian Hamachek), turned into address ranges with ipverse's as-ip-blocks (https://github.com/ipverse/as-ip-blocks, public domain, CC0). The countries and networks you block are downloaded, when you save them, from ipverse's geo-ip-blocks (https://github.com/ipverse/geo-ip-blocks, CC0) and as-ip-blocks. Search engines are recognized by the address lists Google, Bing, Apple and DuckDuckGo publish, and Cloudflare by its own published ranges.
 
 ## License
 

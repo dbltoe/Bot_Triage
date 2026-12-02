@@ -16,5 +16,8 @@ return [
     'BOT_TRIAGE_CHALLENGE_BUTTON' => 'Continue',
     'BOT_TRIAGE_CART_LIMIT_LOGIN' => 'Guest carts are limited to %s different items. Please log in, or create an account, to add more.',
     'BOT_TRIAGE_SIGNUP_REFUSED' => "We couldn't create an account from this connection. If you're using a VPN or a hosting network, please turn it off and try again, or contact us.",
+    'BOT_TRIAGE_NOT_AVAILABLE_TITLE' => 'Not Available',
+    'BOT_TRIAGE_NOT_AVAILABLE_TEXT' => "This store isn't available from your location or network. If you think this is a mistake, please contact the store by email.",
+    'BOT_TRIAGE_SIGNUP_BLOCKED' => "We can't create accounts from your location or network. If you think this is a mistake, please contact us.",
     'BOT_TRIAGE_SIGNUP_TOO_MANY' => 'Too many accounts have been created from this connection today. Please try again tomorrow, or contact us.',
 ];

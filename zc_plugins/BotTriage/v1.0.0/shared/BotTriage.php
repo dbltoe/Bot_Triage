@@ -44,6 +44,8 @@ if (!class_exists('BotTriage', false)) {
                 'TABLE_BOT_TRIAGE_DEFERRALS' => 'bot_triage_deferrals',
                 'TABLE_BOT_TRIAGE_SIGNUPS' => 'bot_triage_signups',
                 'TABLE_BOT_TRIAGE_IPINFO' => 'bot_triage_ipinfo',
+                'TABLE_BOT_TRIAGE_BLOCK_SOURCES' => 'bot_triage_block_sources',
+                'TABLE_BOT_TRIAGE_BLOCK_RANGES' => 'bot_triage_block_ranges',
             ];
             foreach ($tables as $constant => $name) {
                 if (!defined($constant)) {
@@ -316,6 +318,278 @@ if (!class_exists('BotTriage', false)) {
             return false;
         }
 
+        // ------------------------------------------------------------------ blocked countries and networks
+
+        /**
+         * Where a listed country's or network's address ranges come from: ipverse (CC0, updated
+         * daily). Countries from geo-ip-blocks (built from network registration data), networks
+         * (AS numbers) from as-ip-blocks. %1$s is the code, %2$d the address family (4 or 6).
+         */
+        const COUNTRY_URL = 'https://raw.githubusercontent.com/ipverse/geo-ip-blocks/master/country/%1$s/%1$s-ipv%2$d.txt';
+        const NETWORK_URL = 'https://raw.githubusercontent.com/ipverse/as-ip-blocks/master/as/%1$s/ipv%2$d-aggregated.txt';
+
+        /** The most countries or networks one list may hold. */
+        const MAX_BLOCK_CODES = 50;
+
+        /**
+         * A typed list of country codes (two letters) or networks ("AS9009" or "9009"), cleaned.
+         * Countries come back upper case, networks as the bare number.
+         *
+         * @return array{0:list<string>,1:list<string>} [valid, skipped]
+         */
+        public static function parseCodes(string $text, string $kind): array
+        {
+            $valid = [];
+            $skipped = [];
+            foreach (preg_split('/[\s,;]+/', strtoupper($text)) ?: [] as $entry) {
+                if ($entry === '') {
+                    continue;
+                }
+                if ($kind === 'country' && preg_match('/^[A-Z]{2}$/', $entry)) {
+                    $valid[$entry] = $entry;
+                } elseif ($kind === 'network' && preg_match('/^(?:AS)?([1-9][0-9]{0,9})$/', $entry, $m) && (float)$m[1] <= 4294967295) {
+                    $valid[$m[1]] = $m[1];
+                } else {
+                    $skipped[] = $entry;
+                }
+            }
+            return [array_slice(array_values($valid), 0, self::MAX_BLOCK_CODES), $skipped];
+        }
+
+        /** The countries (kind "country") or networks (kind "network") the store owner listed. */
+        public static function blockCodes(string $kind, ?string $setting = null): array
+        {
+            $key = $kind === 'country' ? 'BOT_TRIAGE_BLOCKED_COUNTRIES' : 'BOT_TRIAGE_BLOCKED_NETWORKS';
+            return self::parseCodes($setting ?? (string)self::cfg($key, ''), $kind)[0];
+        }
+
+        /** "signups" (the default) or "storewide". */
+        public static function blockScope(string $kind): string
+        {
+            $key = $kind === 'country' ? 'BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE' : 'BOT_TRIAGE_BLOCKED_NETWORKS_SCOPE';
+            return (string)self::cfg($key, 'signups') === 'storewide' ? 'storewide' : 'signups';
+        }
+
+        public static function blockLabel(string $kind, string $code): string
+        {
+            return $kind === 'country' ? 'country ' . $code : 'AS' . $code;
+        }
+
+        /** An address as 16 bytes: IPv6 as is, IPv4 in the IPv4-mapped block, so one comparison serves both. */
+        public static function ip16(string $ip): string
+        {
+            $bin = @inet_pton(trim($ip));
+            if ($bin === false) {
+                return '';
+            }
+            return strlen($bin) === 4 ? str_repeat("\0", 10) . "\xff\xff" . $bin : $bin;
+        }
+
+        /**
+         * First and last address of a CIDR range (or one address), as 16-byte strings.
+         *
+         * @return array{0:string,1:string}|array{}
+         */
+        public static function range16(string $cidr): array
+        {
+            $parts = explode('/', trim($cidr), 2);
+            $bin = @inet_pton($parts[0]);
+            if ($bin === false) {
+                return [];
+            }
+            $bits = $parts[1] ?? (string)(strlen($bin) * 8);
+            if (!ctype_digit($bits) || (int)$bits > strlen($bin) * 8) {
+                return [];
+            }
+            $bits = (int)$bits;
+            if (strlen($bin) === 4) {
+                $bin = str_repeat("\0", 10) . "\xff\xff" . $bin;
+                $bits += 96;
+            }
+            $from = '';
+            $to = '';
+            for ($i = 0; $i < 16; $i++) {
+                $keep = max(0, min(8, $bits - 8 * $i));
+                $mask = $keep === 0 ? 0 : (0xFF << (8 - $keep)) & 0xFF;
+                $byte = ord($bin[$i]) & $mask;
+                $from .= chr($byte);
+                $to .= chr($byte | (~$mask & 0xFF));
+            }
+            return [$from, $to];
+        }
+
+        /**
+         * The listed country or network this address is in, or '' if none. One indexed read on the
+         * merged ranges; a code removed from the setting no longer counts, even before the ranges
+         * are rebuilt.
+         */
+        public static function blockedBy(string $ip, string $kind): string
+        {
+            $codes = self::blockCodes($kind);
+            $x = self::ip16($ip);
+            if ($codes === [] || $x === '') {
+                return '';
+            }
+            $row = self::q(
+                "SELECT code, ip_to FROM " . TABLE_BOT_TRIAGE_BLOCK_RANGES . "
+                  WHERE kind = '" . ($kind === 'country' ? 'country' : 'network') . "' AND ip_from <= X'" . bin2hex($x) . "'
+                  ORDER BY ip_from DESC LIMIT 1"
+            );
+            if ($row->EOF || strcmp((string)$row->fields['ip_to'], $x) < 0) {
+                return '';
+            }
+            $code = (string)$row->fields['code'];
+            return in_array($code, $codes, true) ? $code : '';
+        }
+
+        /**
+         * Downloads one country's or network's ranges and keeps them. Returns '' when stored, or why not.
+         * Admin only: it runs when the owner saves or refreshes the lists, never for a visitor.
+         */
+        public static function fetchBlockSource(string $kind, string $code): string
+        {
+            $isCountry = $kind === 'country';
+            if (!preg_match($isCountry ? '/^[A-Z]{2}$/' : '/^[1-9][0-9]{0,9}$/', $code)) {
+                return 'not a valid code';
+            }
+            $prefixes = [];
+            $comments = [];
+            $found = false;
+            foreach ([4, 6] as $family) {
+                [$status, $body] = self::http(sprintf($isCountry ? self::COUNTRY_URL : self::NETWORK_URL, $isCountry ? strtolower($code) : $code, $family), [], [], false, 30);
+                if ($status === 404) {
+                    continue;
+                }
+                if ($status !== 200) {
+                    return $status === 0 ? 'the download failed (no connection)' : 'the download failed (HTTP ' . $status . ')';
+                }
+                $found = true;
+                foreach (preg_split('/\R/', $body) ?: [] as $line) {
+                    $line = trim($line);
+                    if ($line === '') {
+                        continue;
+                    }
+                    if ($line[0] === '#') {
+                        $comments[] = trim(substr($line, 1));
+                    } elseif (self::range16($line) !== []) {
+                        $prefixes[] = $line;
+                    }
+                }
+            }
+            if (!$found) {
+                return $isCountry ? 'no such country in the source list' : 'no such network in the source list';
+            }
+            // "# Country: Philippines (PH)" / "# AS9009 (M247)" then "# M247 Europe SRL".
+            $name = '';
+            if ($isCountry) {
+                foreach ($comments as $c) {
+                    if (preg_match('/^Country:\s*(.+?)\s*\([A-Z]{2}\)$/', $c, $m)) {
+                        $name = $m[1];
+                        break;
+                    }
+                }
+            } else {
+                $name = (string)($comments[1] ?? ($comments[0] ?? ''));
+                if (preg_match('/^AS\d+\s*\(([^)]*)\)$/', $name, $m)) {
+                    $name = $m[1];
+                }
+            }
+            $prefixes = array_values(array_unique($prefixes));
+            self::q(
+                "REPLACE INTO " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " (kind, code, name, ranges, prefixes, fetched_at)
+                 VALUES ('" . ($isCountry ? 'country' : 'network') . "', '" . self::esc($code) . "', '" . self::esc(self::truncate($name, 128)) . "',
+                         " . count($prefixes) . ", '" . self::esc(implode("\n", $prefixes)) . "', NOW())"
+            );
+            return '';
+        }
+
+        /**
+         * Brings one kind's stored ranges in line with its setting: drops what's no longer listed,
+         * downloads what's missing (or everything, on Refresh), then rebuilds the merged lookup.
+         *
+         * $setting is the list as just saved (this request's constants still hold the old one).
+         *
+         * @return array<string,string> code => why it couldn't be downloaded
+         */
+        public static function syncBlocks(string $kind, bool $refreshAll = false, ?string $setting = null): array
+        {
+            $kind = $kind === 'country' ? 'country' : 'network';
+            $codes = self::blockCodes($kind, $setting);
+            $quoted = array_map(static function ($c) {
+                return "'" . self::esc($c) . "'";
+            }, $codes);
+            self::q("DELETE FROM " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " WHERE kind = '$kind'" . ($quoted !== [] ? " AND code NOT IN (" . implode(',', $quoted) . ")" : ''));
+            $have = [];
+            foreach (self::q("SELECT code FROM " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " WHERE kind = '$kind'") as $row) {
+                $have[(string)$row['code']] = true;
+            }
+            $failed = [];
+            foreach ($codes as $code) {
+                if ($refreshAll || !isset($have[$code])) {
+                    $why = self::fetchBlockSource($kind, $code);
+                    if ($why !== '') {
+                        $failed[$code] = $why;
+                    }
+                }
+            }
+            self::rebuildBlockRanges($kind, $setting);
+            return $failed;
+        }
+
+        /**
+         * The lookup table: every stored range of one kind, sorted and with overlaps merged, so the
+         * gate needs only "the last range starting at or below this address". Returns the row count.
+         */
+        public static function rebuildBlockRanges(string $kind, ?string $setting = null): int
+        {
+            $kind = $kind === 'country' ? 'country' : 'network';
+            self::q("DELETE FROM " . TABLE_BOT_TRIAGE_BLOCK_RANGES . " WHERE kind = '$kind'");
+            $codes = self::blockCodes($kind, $setting);
+            if ($codes === []) {
+                return 0;
+            }
+            $quoted = array_map(static function ($c) {
+                return "'" . self::esc($c) . "'";
+            }, $codes);
+            // Packed as from(16) . NOT to(16) . code: a plain string sort orders them by start address
+            // and, for the same start, the widest first (so a merged range keeps the outer code), and
+            // a few hundred thousand of them stay small in memory.
+            $flip = str_repeat("\xff", 16);
+            $packed = [];
+            foreach (self::q("SELECT code, prefixes FROM " . TABLE_BOT_TRIAGE_BLOCK_SOURCES . " WHERE kind = '$kind' AND code IN (" . implode(',', $quoted) . ")") as $row) {
+                foreach (explode("\n", (string)$row['prefixes']) as $prefix) {
+                    $r = self::range16($prefix);
+                    if ($r !== []) {
+                        $packed[] = $r[0] . ($r[1] ^ $flip) . (string)$row['code'];
+                    }
+                }
+            }
+            sort($packed, SORT_STRING);
+            $merged = [];
+            $last = -1;
+            foreach ($packed as $p) {
+                $from = substr($p, 0, 16);
+                $to = substr($p, 16, 16) ^ $flip;
+                if ($last >= 0 && strcmp($from, $merged[$last][1]) <= 0) {
+                    if (strcmp($to, $merged[$last][1]) > 0) {
+                        $merged[$last][1] = $to;
+                    }
+                    continue;
+                }
+                $merged[] = [$from, $to, substr($p, 32)];
+                $last++;
+            }
+            unset($packed);
+            foreach (array_chunk($merged, 500) as $chunk) {
+                $values = [];
+                foreach ($chunk as $m) {
+                    $values[] = "('$kind', X'" . bin2hex($m[0]) . "', X'" . bin2hex($m[1]) . "', '" . self::esc($m[2]) . "')";
+                }
+                self::q("INSERT INTO " . TABLE_BOT_TRIAGE_BLOCK_RANGES . " (kind, ip_from, ip_to, code) VALUES " . implode(',', $values));
+            }
+            return count($merged);
+        }
+
         // ------------------------------------------------------------------ storage
 
         /** @return queryFactory */
@@ -350,6 +624,18 @@ if (!class_exists('BotTriage', false)) {
                          '" . self::esc(self::truncate((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 255)) . "',
                          '" . self::esc(self::truncate((string)($_SERVER['REQUEST_URI'] ?? ''), 255)) . "', NOW())"
             );
+        }
+
+        /** logEvent(), but at most once an hour per address and reason: for refusals that repeat on every page. */
+        public static function logEventHourly(string $event, string $reason, string $ip, string $detail = ''): void
+        {
+            $seen = self::q(
+                "SELECT 1 FROM " . TABLE_BOT_TRIAGE_EVENTS . "
+                  WHERE ip = '" . self::esc($ip) . "' AND reason = '" . self::esc($reason) . "' AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) LIMIT 1"
+            );
+            if ($seen->EOF) {
+                self::logEvent($event, $reason, $ip, $detail);
+            }
         }
 
         /**
@@ -398,7 +684,7 @@ if (!class_exists('BotTriage', false)) {
          * @param list<string> $headers
          * @return array{0:int,1:string}
          */
-        public static function http(string $url, array $fields = [], array $headers = [], bool $post = false): array
+        public static function http(string $url, array $fields = [], array $headers = [], bool $post = false, int $timeout = 5): array
         {
             if (!function_exists('curl_init')) {
                 return [0, ''];
@@ -410,7 +696,7 @@ if (!class_exists('BotTriage', false)) {
             $options = [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 5,
+                CURLOPT_TIMEOUT => max(1, $timeout),
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_FOLLOWLOCATION => false,

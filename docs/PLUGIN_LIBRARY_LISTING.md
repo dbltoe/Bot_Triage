@@ -24,6 +24,7 @@ Stops fake-cart and flood bots before they cost your store anything. Bot Triage 
 - Whitelist and block list, with the block list printed as .htaccess lines.
 - Buy Now referer guard for Zen Cart 1.5.8 to 2.2.0, and an optional guest cart limit.
 - Signup rules against bogus accounts: no new accounts from hosting, datacenter or VPN networks, daily caps per address and per network, every attempt recorded, and a Suspect Accounts list to export and remove the fakes.
+- Blocked countries and networks (AS numbers), empty until you list some, for signups only or the whole storefront. No outside account or API key needed.
 - Works with AbuseIPDB (Defer to External Triage) and the free Cloudflare Turnstile plugin (a human check instead of a hard refusal). Reporting abusers back to AbuseIPDB is optional and off by default.
 - Installs in Watch mode: it records what it would refuse and refuses nothing until you switch to Enforce.
 
@@ -38,6 +39,7 @@ First release.
 - Real visitor address behind Cloudflare or a custom proxy.
 - Cart guards: Buy Now referer check (Zen Cart before 2.2.1), optional guest cart line limit.
 - Signup rules: hosting-network check, daily caps, signup log, Suspect Accounts export and removal.
+- Blocked countries and networks, empty by default, for signups only or storewide.
 - AbuseIPDB companion, optional reporting (off by default), Cloudflare Turnstile human check.
 - Admin page with Status, Activity, Bans, Lists, Signups and Suspect Accounts tabs.
 ```

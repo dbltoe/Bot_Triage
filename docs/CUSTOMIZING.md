@@ -22,8 +22,11 @@ Your wording wins on every page, including the refused and human-check pages tha
 | BOT_TRIAGE_CART_LIMIT_LOGIN | On the login page, when a guest reaches the cart limit (`%s` is the limit) |
 | BOT_TRIAGE_SIGNUP_REFUSED | On the create-account form, for a hosting or VPN network |
 | BOT_TRIAGE_SIGNUP_TOO_MANY | On the create-account form, over a daily signup cap |
+| BOT_TRIAGE_SIGNUP_BLOCKED | On the create-account form, from a country or network you've blocked |
+| BOT_TRIAGE_NOT_AVAILABLE_TITLE | Title of the "Not Available" page (a country or network blocked on the whole storefront) |
+| BOT_TRIAGE_NOT_AVAILABLE_TEXT | Text of the "Not Available" page |
 
-Version 1.0.0 ships English only. A store in another language can define all eight the same way.
+Version 1.0.0 ships English only. A store in another language can define all eleven the same way.
 
 ## The Refused and Human-Check Pages
 
