@@ -147,6 +147,20 @@ check('removal re-checks for orders and goes through core\'s Customer::delete()'
     && strpos($admin, '$btCustomer->delete(false, false);') !== false);
 check('removal is never without its export saved first', strpos($admin, "if (\$btAction === 'export' || \$btFh === false) {") !== false
     && strpos($admin, "if (\$btAction === 'export' || \$btFh === false) {") < strpos($admin, 'new Customer($btId)'));
+// The admin's zen_href_link() already returns '&amp;'. Escaping it again sent '&amp;tab=lists' to the
+// server: every tab button opened Status, the Settings button hit a core fatal (found on a live store).
+check('no admin link from zen_href_link is escaped a second time (tab buttons, Settings, customer links, Remove)',
+    preg_match('~\$btH\((zen_href_link|\$btUrl|\$btSettingsLink)~', $admin) === 0
+    && preg_match_all('~(href|formaction)="\' \. \$btHref\(~', $admin) === 4);
+if (preg_match('~\$btHref = (static function \(\$url\) \{.*?\n\});~s', $admin, $hm)) {
+    $btHref = eval('return ' . $hm[1] . ';');
+    check('$btHref escapes exactly once, whether core returned &amp; or a bare &',
+        $btHref('https://x.test/a/index.php?cmd=bot_triage&amp;tab=lists') === 'https://x.test/a/index.php?cmd=bot_triage&amp;tab=lists'
+        && $btHref('https://x.test/a/index.php?cmd=bot_triage&tab=lists') === 'https://x.test/a/index.php?cmd=bot_triage&amp;tab=lists'
+        && $btHref('https://x.test/?a="b"<c>') === 'https://x.test/?a=&quot;b&quot;&lt;c&gt;');
+} else {
+    check('$btHref is defined', false);
+}
 check('the export goes to the logs folder, never the web root', strpos($admin, "\$btDir = defined('DIR_FS_LOGS') ? DIR_FS_LOGS : DIR_FS_CATALOG . 'logs';") !== false);
 check('export cells that would run as spreadsheet formulas are quoted as text', strpos($admin, "strpos(\"=+-@\\t\\r\", \$btCell[0]) !== false) ? \"'\" . \$btCell : \$btCell;") !== false);
 bt_report('every value the admin page prints from the database is escaped', bt_scan(['admin/bot_triage.php' => $admin], '~\.\s*\$btRow\[\'(?!customers_id|n|hits|logons|keys_n)[a-z_]+\'\]~', [

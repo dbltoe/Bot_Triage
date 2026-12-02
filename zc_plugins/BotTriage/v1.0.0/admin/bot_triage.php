@@ -28,6 +28,12 @@ BotTriage::defineTables();
 $btH = static function ($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 };
+// For href / formaction values from zen_href_link(), which in the admin already returns '&amp;'.
+// Escaping that again sent '&amp;tab=lists' to the server, so every tab button opened Status (and
+// the Settings button hit a core fatal). Decoding first escapes exactly once, whatever core did.
+$btHref = static function ($url) {
+    return htmlspecialchars(htmlspecialchars_decode((string)$url, ENT_QUOTES), ENT_QUOTES, 'UTF-8');
+};
 $btTab = isset($_GET['tab']) && in_array($_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true) ? $_GET['tab'] : 'status';
 $btAction = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 $btUrl = static function ($tab, $extra = '') {
@@ -219,14 +225,14 @@ $btPluginRow = static function ($key) use ($db) {
         echo '<span class="bt-warn">' . BT_MODE_WATCH . '</span>';
     }
     if ($btSettingsLink !== '') {
-        echo ' <a class="btn btn-default btn-sm" href="' . $btH($btSettingsLink) . '">' . BT_BUTTON_SETTINGS . '</a>';
+        echo ' <a class="btn btn-default btn-sm" href="' . $btHref($btSettingsLink) . '">' . BT_BUTTON_SETTINGS . '</a>';
     }
     ?>
   </p>
   <p class="bt-tabs">
     <?php
     foreach (['status' => BT_TAB_STATUS, 'activity' => BT_TAB_ACTIVITY, 'bans' => BT_TAB_BANS, 'lists' => BT_TAB_LISTS, 'signups' => BT_TAB_SIGNUPS, 'suspects' => BT_TAB_SUSPECTS] as $btId => $btLabel) {
-        echo '<a class="btn ' . ($btId === $btTab ? 'btn-primary' : 'btn-default') . '" href="' . $btH($btUrl($btId)) . '">' . $btLabel . '</a>';
+        echo '<a class="btn ' . ($btId === $btTab ? 'btn-primary' : 'btn-default') . '" href="' . $btHref($btUrl($btId)) . '">' . $btLabel . '</a>';
     }
     ?>
   </p>
@@ -434,7 +440,7 @@ if ($btTab === 'signups') {
     foreach ($btSign as $btRow) {
         $btCid = (int)$btRow['customers_id'];
         echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['verdict']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>'
-            . ($btCid > 0 ? '<a href="' . $btH(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '">' . $btCid . '</a>' : '')
+            . ($btCid > 0 ? '<a href="' . $btHref(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '">' . $btCid . '</a>' : '')
             . '</td><td>' . $btH($btRow['email']) . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH($btRow['network']) . '</td><td>' . $btH($btRow['datacenter']) . '</td></tr>';
     }
     echo '</tbody></table></div>';
@@ -480,7 +486,7 @@ if ($btTab === 'suspects') {
     }
     echo '</tbody></table></div>';
     echo '<p><button type="submit" class="btn btn-default">' . BT_BUTTON_EXPORT . '</button> '
-        . '<button type="submit" class="btn btn-danger" formaction="' . $btH(zen_href_link(FILENAME_BOT_TRIAGE, 'tab=suspects&action=remove')) . '" onclick="return confirm(' . $btH(json_encode(BT_CONFIRM_REMOVE)) . ');">' . BT_BUTTON_REMOVE . '</button></p></form>';
+        . '<button type="submit" class="btn btn-danger" formaction="' . $btHref(zen_href_link(FILENAME_BOT_TRIAGE, 'tab=suspects&action=remove')) . '" onclick="return confirm(' . $btH(json_encode(BT_CONFIRM_REMOVE)) . ');">' . BT_BUTTON_REMOVE . '</button></p></form>';
 }
 ?>
 </div>
