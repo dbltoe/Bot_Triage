@@ -129,6 +129,9 @@ if ($mode === 'watch') {
     check('recorded as would_refuse blocked_country, naming the country', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'blocked_country', '203.0.113.5', '203.0.113.5', 'country PH'") !== false);
     check('and not counted toward the rate limits', bt_counter_write($db) === '');
     check('recorded at most once an hour per address', bt_events(bt_gate(VISITOR, false, [], 0, bt_ph_row(), true)) === []);
+    // Live run 3 found this: a signup refusal (same address, same reason) suppressed the storefront record.
+    check('"once an hour" matches the event as well as the reason, so a signup refusal or a watch-mode record never hides it',
+        count($db->matching("SELECT 1 FROM zen_bot_triage_events WHERE ip = '203.0.113.5' AND event = 'would_refuse' AND reason = 'blocked_country' AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) LIMIT 1")) === 1);
     check('the lookup is one read, keyed on the address as 16 bytes', count($db->matching("SELECT code, ip_to FROM zen_bot_triage_block_ranges WHERE kind = 'country' AND ip_from <= X'00000000000000000000ffffcb007105' ORDER BY ip_from DESC LIMIT 1")) === 1);
     $db = bt_gate(VISITOR, false, [], 0, ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/30')[1]]);
     check('a range that ends before the address is no match: counted as usual', bt_events($db) === [] && bt_counter_write($db) !== '');

@@ -626,12 +626,17 @@ if (!class_exists('BotTriage', false)) {
             );
         }
 
-        /** logEvent(), but at most once an hour per address and reason: for refusals that repeat on every page. */
+        /**
+         * logEvent(), but at most once an hour per address, event and reason: for refusals that repeat
+         * on every page. The event is part of the match, so a signup refusal for the same reason, or a
+         * would-refuse from before the switch to enforce, never hides this one.
+         */
         public static function logEventHourly(string $event, string $reason, string $ip, string $detail = ''): void
         {
             $seen = self::q(
                 "SELECT 1 FROM " . TABLE_BOT_TRIAGE_EVENTS . "
-                  WHERE ip = '" . self::esc($ip) . "' AND reason = '" . self::esc($reason) . "' AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) LIMIT 1"
+                  WHERE ip = '" . self::esc($ip) . "' AND event = '" . self::esc($event) . "' AND reason = '" . self::esc($reason) . "'
+                    AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) LIMIT 1"
             );
             if ($seen->EOF) {
                 self::logEvent($event, $reason, $ip, $detail);
