@@ -93,9 +93,16 @@ check('the Donations section sits just above the Changelog, with both donation l
 section('the docs');
 $docs = ['docs/INSTALL.md', 'docs/CONFIGURATION.md', 'docs/COMPATIBILITY.md', 'docs/CUSTOMIZING.md'];
 $texts = ['README.md' => $readme, 'CHANGELOG.md' => (string)@file_get_contents($ROOT . '/CHANGELOG.md')];
-foreach (array_merge($docs, ['docs/PLUGIN_LIBRARY_LISTING.md', 'docs/SUPPORT_THREAD.md']) as $doc) {
+foreach ($docs as $doc) {
     $texts[$doc] = (string)@file_get_contents($ROOT . '/' . $doc);
     check("$doc exists", $texts[$doc] !== '');
+}
+// The Library listing and forum-post drafts are kept out of the repo (local only), so a fresh clone
+// has neither; when they're present they get the same wording checks as the docs.
+foreach (['docs/PLUGIN_LIBRARY_LISTING.md', 'docs/SUPPORT_THREAD.md'] as $doc) {
+    if (is_file($ROOT . '/' . $doc)) {
+        $texts[$doc] = (string)file_get_contents($ROOT . '/' . $doc);
+    }
 }
 $conf = $texts['docs/CONFIGURATION.md'];
 $missing = array_values(array_filter($titles, static function ($t) use ($conf) {

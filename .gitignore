@@ -15,3 +15,6 @@ tools/cache/
 SCOPE.md
 SPIKES.md
 spikes/
+# drafts for the Plugins Library listing and the forum opening post: internal notes, kept local only
+docs/PLUGIN_LIBRARY_LISTING.md
+docs/SUPPORT_THREAD.md
