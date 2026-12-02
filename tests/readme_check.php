@@ -81,13 +81,17 @@ $evil = btr_markdown_html("# <script>alert(1)</script>\n\n<img src=x onerror=ale
 check('markup in the file comes out escaped, never live', stripos($evil, '<script') === false && stripos($evil, '<img') === false && stripos($evil, '<b>') === false
     && stripos($evil, '<i>') === false && strpos($evil, 'href="javascript') === false && strpos($evil, '"onmouseover') === false);
 preg_match_all('~https?://[^\s<>()"\']+~', $readme, $urls);
-// The house Donations section's two links, exactly; anything else must be GitHub or the GNU license.
+// The house Donations section's two links and the support thread (the manifest's own permalink),
+// exactly; anything else must be GitHub or the GNU license.
 $donate = ['https://myzencartzone.com/index.php?main_page=page&id=215', 'https://www.zen-cart.com/donate'];
+$forumUrl = preg_match("~\\\$btForumUrl = '([^']*)';~", (string)file_get_contents($PLUGIN . '/manifest.php'), $fu) ? $fu[1] : '';
 $hosts = array_values(array_unique(array_map(static function ($u) {
     return (string)parse_url($u, PHP_URL_HOST);
-}, array_diff($urls[0], $donate))));
+}, array_diff($urls[0], array_merge($donate, [$forumUrl])))));
 sort($hosts);
-check('it links only GitHub and the GNU license, plus the two donation pages (' . implode(', ', $hosts) . ')', $hosts === ['github.com', 'www.gnu.org']);
+check('it links only GitHub and the GNU license, plus the donation pages and the support thread (' . implode(', ', $hosts) . ')', $hosts === ['github.com', 'www.gnu.org']);
+check('the Support section links the same forum thread as the Plugin Manager button', $forumUrl === ''
+    || preg_match('~\n## Support\n\n[^\n]*\(' . preg_quote($forumUrl, '~') . '\)~', $readme) === 1);
 check('the Donations section sits just above the Changelog, with both donation links', preg_match('~\n## Donations\n.*' . preg_quote($donate[0], '~') . '.*' . preg_quote($donate[1], '~') . '\n\n## Changelog\n~s', $readme) === 1);
 
 section('the docs');

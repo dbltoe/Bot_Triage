@@ -22,7 +22,7 @@ if (function_exists('zen_is_superuser') && defined('SUPERUSER_PROFILE')) {
 $btGithubUrl = 'https://github.com/dbltoe/Bot_Triage';
 
 /** The Zen Cart forum support thread's opening-post permalink. Empty renders no button. */
-$btForumUrl = '';
+$btForumUrl = 'https://www.zen-cart.com/threads/207533?page=1#post-1348209';
 
 $btSettingsUrl = '';
 if (defined('IS_ADMIN_FLAG') && IS_ADMIN_FLAG === true && defined('TABLE_ADMIN_PAGES')
