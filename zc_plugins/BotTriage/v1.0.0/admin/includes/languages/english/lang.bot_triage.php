@@ -25,6 +25,7 @@ return [
     'BT_MODE_OFF' => 'Bot Triage is switched off.',
     'BT_NONE' => 'Nothing to show.',
     'BT_SAVED_LISTS' => 'Lists saved.',
+    'BT_SKIPPED_ENTRIES' => 'Not saved, because they aren\'t IP addresses or CIDR ranges: %s',
     'BT_UNBANNED' => 'Ban lifted: %s',
     'BT_REMOVED' => '%d account(s) removed. Their details were saved first to %s.',
     'BT_EXPORTED' => 'Exported %d account(s) to %s.',
