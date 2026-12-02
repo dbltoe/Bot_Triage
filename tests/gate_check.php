@@ -136,6 +136,16 @@ if ($mode === 'watch') {
     $db = bt_gate(VISITOR, false, [], 0, ['code' => 'PH', 'ip_to' => BotTriage::range16('203.0.113.0/30')[1]]);
     check('a range that ends before the address is no match: counted as usual', bt_events($db) === [] && bt_counter_write($db) !== '');
     check('a country found but no longer listed is no match', bt_events(bt_gate(VISITOR, false, [], 0, ['code' => 'HK', 'ip_to' => BotTriage::range16('203.0.113.0/24')[1]])) === []);
+    // Live run 3: a storewide block on the server's own country refused the store's own web cron.
+    $_SERVER['SERVER_ADDR'] = VISITOR;
+    $db = bt_gate(VISITOR, false, [], 0, bt_ph_row());
+    unset($_SERVER['SERVER_ADDR']);
+    check('the server calling its own store (a web cron) is never refused by the lists, and is still counted', bt_events($db) === [] && bt_counter_write($db) !== '');
+    $db = bt_gate('127.0.0.1', false, [], 0, bt_ph_row());
+    check('nor is a call over loopback', bt_events($db) === [] && bt_counter_write($db) !== '');
+    $_SERVER['SERVER_ADDR'] = '198.51.100.250';
+    check('another address on a server with a different address is still refused', count(bt_events(bt_gate(VISITOR, false, [], 0, bt_ph_row()))) === 1);
+    unset($_SERVER['SERVER_ADDR']);
     check('a whitelisted address is never looked up', bt_gate('198.51.100.7', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
     check('nor is a search engine (Googlebot, by its published list)', bt_gate('66.249.66.1', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
     check('the network list is empty, so it is never looked up', bt_gate(VISITOR, false)->matching("kind = 'network'") === []);
@@ -163,7 +173,7 @@ if ($mode === 'watch') {
                 && $db->matching('zen_bot_triage_bans (') === [] && bt_counter_write($db) === '');
             check('and never reported to AbuseIPDB or handed over as a deferral', $db->matching('zen_bot_triage_deferrals') === []);
         } else {
-            check('a banned address is refused before anything else is decided', strpos($out, '<title>Too Many Requests</title>') !== false && $db->matching('zen_bot_triage_events') === []);
+            check('a banned address is refused before anything else is decided', strpos($out, '<title>Too Many Requests</title>') !== false && bt_events($db) === []);   // not any mention: 1 request in 50 also runs housekeeping's DELETE
         }
         bt_done("gate behaves ($mode)");
     });

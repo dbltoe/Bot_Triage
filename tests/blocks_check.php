@@ -112,6 +112,15 @@ if ($mode === 'listed') {
     check('nonsense and impossible prefixes are rejected', BotTriage::range16('1.2.3.4/33') === [] && BotTriage::range16('2001:db8::/129') === [] && BotTriage::range16('x/8') === [] && BotTriage::range16('1.2.3.4/-1') === []);
     check('an IPv4 address and its IPv4-mapped IPv6 form are the same 16 bytes', BotTriage::ip16('203.0.113.7') === BotTriage::ip16('::ffff:203.0.113.7'));
 
+    section('the server calling itself');
+    $_SERVER['SERVER_ADDR'] = '198.51.100.20';
+    check('its own address (SERVER_ADDR) is recognized', BotTriage::isServerItself('198.51.100.20'));
+    check('loopback, IPv4 and IPv6, is recognized', BotTriage::isServerItself('127.0.0.1') && BotTriage::isServerItself('::1'));
+    check('a visitor is not', !BotTriage::isServerItself('203.0.113.5') && !BotTriage::isServerItself('198.51.100.21'));
+    check('nonsense is not', !BotTriage::isServerItself('not an ip') && !BotTriage::isServerItself(''));
+    unset($_SERVER['SERVER_ADDR']);
+    check('without SERVER_ADDR, a visitor is still not', !BotTriage::isServerItself('203.0.113.5'));
+
     section('rebuilding the lookup');
     $db = bt_block_db();
     check('countries: 3 ranges (the line that isn\'t a range is skipped)', BotTriage::rebuildBlockRanges('country') === 3);

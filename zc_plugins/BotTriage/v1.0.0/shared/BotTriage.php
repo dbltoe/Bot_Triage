@@ -375,6 +375,41 @@ if (!class_exists('BotTriage', false)) {
             return $kind === 'country' ? 'country ' . $code : 'AS' . $code;
         }
 
+        /**
+         * Is this request the server calling its own store (a web cron job, a feed builder)? Its own
+         * address is never refused by the country and network lists, or a storewide block on the
+         * server's own country would stop the store's crons (live run 3). Checked only once an
+         * address is found in a list, so the host-name lookup is rare. The server is still counted
+         * toward the rate limits: on shared hosting its address is shared with other sites.
+         */
+        public static function isServerItself(string $ip): bool
+        {
+            $bin = @inet_pton($ip);
+            if ($bin === false) {
+                return false;
+            }
+            $own = ['127.0.0.1', '::1'];
+            foreach (['SERVER_ADDR', 'LOCAL_ADDR'] as $k) {
+                if (!empty($_SERVER[$k])) {
+                    $own[] = (string)$_SERVER[$k];
+                }
+            }
+            // A server calling itself may leave from its main address rather than the site's.
+            $host = function_exists('gethostname') ? (string)@gethostname() : '';
+            if ($host !== '') {
+                $list = @gethostbynamel($host);
+                if (is_array($list)) {
+                    $own = array_merge($own, $list);
+                }
+            }
+            foreach ($own as $address) {
+                if (@inet_pton(trim($address)) === $bin) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /** An address as 16 bytes: IPv6 as is, IPv4 in the IPv4-mapped block, so one comparison serves both. */
         public static function ip16(string $ip): string
         {

@@ -79,6 +79,7 @@ Both lists start empty, and Bot Triage never blocks a country or network you hav
 
 - **Countries** are matched by where their address ranges are registered. A visitor using a VPN in another country isn't caught by country; blocking the VPN provider's network catches that.
 - **The whitelist always wins**, and Google, Bing, Apple and DuckDuckGo are never refused, even from a blocked country.
+- **Your own server is never refused by these lists**, so cron jobs that call the store from its own server (Abandoned Carts, feeds, sitemaps) keep running even if you block the server's own country. The server is still counted toward the rate limits as usual.
 - **On the whole storefront**, a refused visitor gets a short "Not Available" page with HTTP status 403, and no Retry-After, since waiting won't help. Each address is recorded in the Activity tab at most once an hour, not on every page.
 - **At signup**, a listed country or network is refused under either choice, with its own message, and the Signups tab shows the reason as blocked_country or blocked_network.
 - **The cost** is one indexed database read per storefront request for each list set to storewide, and nothing at all while the lists are empty or set to signups.

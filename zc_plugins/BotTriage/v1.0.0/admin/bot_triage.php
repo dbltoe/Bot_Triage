@@ -280,7 +280,7 @@ if ($btTab === 'status') {
         $btRows[] = [$btLabel, $btH(implode(', ', array_map(static function ($c) use ($btKind) {
             return $btKind === 'country' ? $c : 'AS' . $c;
         }, $btCodes))) . ' (' . (BotTriage::blockScope($btKind) === 'storewide' ? 'whole storefront' : 'signups only') . ')',
-            $btMissing === [] ? '' : '<span class="bt-warn">Not downloaded yet, so not blocked: ' . $btH(implode(', ', $btMissing)) . '. Open the Lists tab and press Save.</span>'];
+            $btMissing === [] ? '' : '<span class="bt-warn">Not downloaded, so not blocked: ' . $btH(implode(', ', $btMissing)) . '. On the Lists tab, check that each code is right (a country\'s two letters, or a network\'s AS number), then press Save and Download.</span>'];
     }
     $btRows[] = ['Prevent Spider Sessions', $btH(BotTriage::cfg('SESSION_BLOCK_SPIDERS', '?')), ''];
     $btZc = (defined('PROJECT_VERSION_MAJOR') ? PROJECT_VERSION_MAJOR : '') . '.' . (defined('PROJECT_VERSION_MINOR') ? PROJECT_VERSION_MINOR : '');

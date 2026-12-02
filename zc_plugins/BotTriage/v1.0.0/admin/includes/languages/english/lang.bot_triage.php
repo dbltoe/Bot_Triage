@@ -47,7 +47,7 @@ return [
     'BT_COL_APPLIES' => 'Applies To',
     'BT_COL_RANGES' => 'Address Ranges',
     'BT_COL_DOWNLOADED' => 'Downloaded',
-    'BT_NOT_DOWNLOADED' => 'not downloaded, so not blocked',
+    'BT_NOT_DOWNLOADED' => 'not downloaded, so not blocked: check the code',
     'BT_SAVED_BLOCKS' => 'Blocked countries and networks saved.',
     'BT_REFRESHED_BLOCKS' => 'Blocked countries and networks downloaded again.',
     'BT_BLOCK_FAILED' => 'Could not download, so not blocked yet: %s',

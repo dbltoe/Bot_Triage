@@ -137,7 +137,8 @@ BotTriage::defineTables();
 
     // 6. Blocked countries and networks, only those the owner listed with "Whole Storefront"
     //    (both lists are empty at install, so this costs nothing until then). Recorded once an
-    //    hour per address, since a blocked visitor is refused on every page.
+    //    hour per address, since a blocked visitor is refused on every page. The server's own
+    //    address (its web crons calling the store) is never refused here; it goes on to step 7.
     foreach (['country', 'network'] as $kind) {
         if (BotTriage::blockScope($kind) !== 'storewide') {
             continue;
@@ -145,6 +146,9 @@ BotTriage::defineTables();
         $code = BotTriage::blockedBy($ip, $kind);
         if ($code === '') {
             continue;
+        }
+        if (BotTriage::isServerItself($ip)) {
+            break;
         }
         BotTriage::logEventHourly(BotTriage::enforcing() ? 'refused' : 'would_refuse', 'blocked_' . $kind, $ip, BotTriage::blockLabel($kind, $code));
         if (BotTriage::enforcing()) {
