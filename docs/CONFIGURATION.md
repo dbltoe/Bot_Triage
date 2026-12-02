@@ -40,12 +40,13 @@ Choosing cloudflare on a store that isn't behind Cloudflare does no harm: no req
 |---|---|---|
 | Burst Limit (Requests in 10 Seconds) | 20 | Page requests one address may make in any 10 seconds. |
 | Minute Limit (Requests per Minute) | 60 | Page requests one address may make in any minute. |
-| Ajax Limit (ajax.php Calls in 10 Seconds) | 60 | `ajax.php` calls have their own limit and never count toward the two above. |
+| Ajax Limit (ajax.php Calls in 10 Seconds) | 60 | `ajax.php` calls have their own limits and never count toward the two above. |
+| Ajax Minute Limit (ajax.php Calls per Minute) | 120 | `ajax.php` calls one address may make in any minute, so a bot that keeps a steady pace just under the 10-second limit is still caught. |
 | Ban Length (Minutes) | 30 | How long an address that crosses a limit is refused or sent to the human check. |
 | When a Limit Is Crossed | challenge | challenge shows Cloudflare Turnstile's human check when the free Cloudflare Turnstile plugin is installed, switched on and has its keys. Without it, the visitor is refused instead. refuse always refuses. |
 | Human Check Lasts (Minutes) | 30 | After passing the check, a visitor isn't counted or checked again for this long. |
 
-The defaults come from a week of a real store's traffic. The busiest real buyer made 11 page requests in 10 seconds and 20 in a minute; with instant search and One Page Checkout, the busiest shopper made 36 `ajax.php` calls in 10 seconds. Googlebot's busiest minute was 17 requests, and it's exempt anyway. The limits caught AI crawlers and scrapers (some at 120 requests a minute) and no shoppers.
+The defaults come from a week of a real store's traffic. The busiest real buyer made 11 page requests in 10 seconds and 20 in a minute. Counting `ajax.php` too (instant search fires one call per keystroke, and One Page Checkout makes several), the busiest shopper made 36 requests in 10 seconds and 67 in a minute. Googlebot's busiest minute was 17 requests, and it's exempt anyway. The limits caught AI crawlers and scrapers (some at 120 requests a minute) and no shoppers.
 
 A refused visitor gets a short "Too Many Requests" page with HTTP status 429 and a Retry-After header, which well-behaved crawlers respect. IPv6 visitors are counted per /64 network, because one IPv6 device can use many addresses in its /64.
 

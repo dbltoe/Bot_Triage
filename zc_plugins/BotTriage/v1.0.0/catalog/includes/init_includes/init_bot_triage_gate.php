@@ -12,7 +12,8 @@
  *      an active ban, or a limit crossed, means refused or sent to the Turnstile check
  *
  * Watch mode (the install default) records what would have been refused and lets everything
- * through. ajax.php never counts toward the page limits; it has its own (spike S8).
+ * through. ajax.php never counts toward the page limits; it has its own two, per 10 seconds (spike
+ * S8) and per minute (so a bot can't keep a steady pace just under the 10-second limit).
  *
  * @package  BotTriage
  * @license  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GNU General Public License v2.0
@@ -129,20 +130,21 @@ BotTriage::defineTables();
     // 6. Rate limits: one write, one read.
     $k = BotTriage::esc($key);
     if ($isAjax) {
-        $insert = "($now, 0, $now, 0, $now, 1)";
-        $update = "a_count = IF(a_start > $now - 10, a_count + 1, 1), a_start = IF(a_start > $now - 10, a_start, $now)";
+        $insert = "($now, 0, $now, 0, $now, 1, $now, 1)";
+        $update = "a_count = IF(a_start > $now - 10, a_count + 1, 1), a_start = IF(a_start > $now - 10, a_start, $now),"
+            . " am_count = IF(am_start > $now - 60, am_count + 1, 1), am_start = IF(am_start > $now - 60, am_start, $now)";
     } else {
-        $insert = "($now, 1, $now, 1, $now, 0)";
+        $insert = "($now, 1, $now, 1, $now, 0, $now, 0)";
         $update = "b_count = IF(b_start > $now - 10, b_count + 1, 1), b_start = IF(b_start > $now - 10, b_start, $now),"
             . " m_count = IF(m_start > $now - 60, m_count + 1, 1), m_start = IF(m_start > $now - 60, m_start, $now)";
     }
     BotTriage::q(
-        "INSERT INTO " . TABLE_BOT_TRIAGE_COUNTERS . " (k, b_start, b_count, m_start, m_count, a_start, a_count)
+        "INSERT INTO " . TABLE_BOT_TRIAGE_COUNTERS . " (k, b_start, b_count, m_start, m_count, a_start, a_count, am_start, am_count)
          VALUES ('$k', " . substr($insert, 1) . "
          ON DUPLICATE KEY UPDATE $update"
     );
     $row = BotTriage::q(
-        "SELECT c.b_count, c.m_count, c.a_count, b.expires
+        "SELECT c.b_count, c.m_count, c.a_count, c.am_count, b.expires
            FROM " . TABLE_BOT_TRIAGE_COUNTERS . " c
            LEFT JOIN " . TABLE_BOT_TRIAGE_BANS . " b ON b.k = c.k
           WHERE c.k = '$k' LIMIT 1"
@@ -151,7 +153,7 @@ BotTriage::defineTables();
     // Housekeeping on about 1 request in 50, in batches of 500 rows (spike S3).
     if (mt_rand(1, 50) === 1) {
         $days = BotTriage::num('BOT_TRIAGE_KEEP_DAYS', 30, 1);
-        BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_COUNTERS . " WHERE m_start < " . ($now - 120) . " AND a_start < " . ($now - 120) . " LIMIT 500");
+        BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_COUNTERS . " WHERE m_start < " . ($now - 120) . " AND a_start < " . ($now - 120) . " AND am_start < " . ($now - 120) . " LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE expires < $now LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_EVENTS . " WHERE created_at < DATE_SUB(NOW(), INTERVAL $days DAY) LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_DEFERRALS . " WHERE occurred_at < DATE_SUB(NOW(), INTERVAL 2 DAY) LIMIT 500");
@@ -167,12 +169,15 @@ BotTriage::defineTables();
     $burst = BotTriage::num('BOT_TRIAGE_BURST_LIMIT', 20, 1);
     $minute = BotTriage::num('BOT_TRIAGE_MINUTE_LIMIT', 60, 1);
     $ajax = BotTriage::num('BOT_TRIAGE_AJAX_LIMIT', 60, 1);
+    $ajaxMinute = BotTriage::num('BOT_TRIAGE_AJAX_MINUTE_LIMIT', 120, 1);
     $b = (int)$row->fields['b_count'];
     $m = (int)$row->fields['m_count'];
     $a = (int)$row->fields['a_count'];
+    $am = (int)($row->fields['am_count'] ?? 0);
     if ($isAjax) {
-        $reason = $a > $ajax ? 'ajax_limit' : '';
-        $crossing = ($a === $ajax + 1);
+        // Two windows, like the page limits: a burst, and a steady pace kept just under it.
+        $reason = $a > $ajax ? 'ajax_limit' : ($am > $ajaxMinute ? 'ajax_minute_limit' : '');
+        $crossing = ($a === $ajax + 1 || $am === $ajaxMinute + 1);
     } else {
         $reason = $b > $burst ? 'burst_limit' : ($m > $minute ? 'minute_limit' : '');
         $crossing = ($b === $burst + 1 || $m === $minute + 1);
@@ -192,7 +197,7 @@ BotTriage::defineTables();
     }
 
     if ($crossing) {
-        $detail = $isAjax ? "ajax $a in 10 s" : "$b in 10 s, $m in 60 s";
+        $detail = $isAjax ? "ajax $a in 10 s, $am in 60 s" : "$b in 10 s, $m in 60 s";
         if (BotTriage::enforcing()) {
             $banMinutes = BotTriage::num('BOT_TRIAGE_BAN_MINUTES', 30, 1);
             BotTriage::q(

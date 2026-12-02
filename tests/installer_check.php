@@ -1,7 +1,7 @@
 <?php
 /**
  * The Plugin Manager installer: six tables (counters in MEMORY only when the server offers it),
- * 23 settings that never overwrite what the store owner chose, the settings group, both admin
+ * 24 settings that never overwrite what the store owner chose, the settings group, both admin
  * pages, the panel description, and an uninstall that leaves nothing behind.
  */
 
@@ -74,7 +74,7 @@ function bt_db($memorySupport, $groupId = 106)
 
 $tables = ['bot_triage_counters', 'bot_triage_bans', 'bot_triage_events', 'bot_triage_deferrals', 'bot_triage_signups', 'bot_triage_ipinfo'];
 $keys = ['BOT_TRIAGE_STATUS', 'BOT_TRIAGE_MODE', 'BOT_TRIAGE_PROXY_MODE', 'BOT_TRIAGE_PROXY_CUSTOM', 'BOT_TRIAGE_BURST_LIMIT',
-    'BOT_TRIAGE_MINUTE_LIMIT', 'BOT_TRIAGE_AJAX_LIMIT', 'BOT_TRIAGE_BAN_MINUTES', 'BOT_TRIAGE_ON_LIMIT', 'BOT_TRIAGE_PASS_MINUTES',
+    'BOT_TRIAGE_MINUTE_LIMIT', 'BOT_TRIAGE_AJAX_LIMIT', 'BOT_TRIAGE_AJAX_MINUTE_LIMIT', 'BOT_TRIAGE_BAN_MINUTES', 'BOT_TRIAGE_ON_LIMIT', 'BOT_TRIAGE_PASS_MINUTES',
     'BOT_TRIAGE_WHITELIST', 'BOT_TRIAGE_BLOCKLIST', 'BOT_TRIAGE_BUYNOW_GUARD', 'BOT_TRIAGE_GUEST_CART_LINES', 'BOT_TRIAGE_SIGNUP_NETWORK',
     'BOT_TRIAGE_SIGNUP_MAX_PER_IP', 'BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', 'BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'BOT_TRIAGE_ABUSEIPDB_REPORT',
     'BOT_TRIAGE_ABUSEIPDB_REPORT_CAP', 'BOT_TRIAGE_KEEP_DAYS', 'BOT_TRIAGE_SIGNUP_KEEP_DAYS', 'BOT_TRIAGE_SECRET'];
@@ -101,6 +101,8 @@ foreach ($tables as $t) {
 }
 $counter = $db->matching('CREATE TABLE IF NOT EXISTS zen_bot_triage_counters')[0] ?? '';
 check('counters in MEMORY, with a BTREE index for the range clean-up', strpos($counter, 'ENGINE=MEMORY') !== false && strpos($counter, 'USING BTREE') !== false);
+check('counters hold all four windows: page 10 s and minute, ajax 10 s and minute', preg_match('~b_start.*b_count.*m_start.*m_count.*a_start.*a_count.*am_start INT.*am_count SMALLINT~', $counter) === 1);
+check('no old counters table found, so nothing is dropped', $db->matching('DROP') === []);
 check('every other table is InnoDB', count(array_filter($creates, static function ($s) {
     return strpos($s, 'ENGINE=InnoDB') !== false;
 })) === 5);
@@ -109,7 +111,7 @@ check('the deferrals table has the columns AbuseIPDB reads (ip, decision, reason
     preg_match('~\(\s*ip VARCHAR.*decision VARCHAR.*reason VARCHAR.*occurred_at DATETIME.*defer_count INT~', $deferrals) === 1);
 
 $inserts = $db->matching('INSERT IGNORE INTO zen_configuration ');
-check('23 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 23);
+check('24 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 24);
 foreach ($keys as $k) {
     check("$k is created once", count(array_filter($inserts, static function ($s) use ($k) {
         return strpos($s, "'" . $k . "'") !== false;
@@ -118,9 +120,10 @@ foreach ($keys as $k) {
 check('it installs switched on, in WATCH mode', bt_inserted_value($inserts, 'BOT_TRIAGE_STATUS') === 'true' && bt_inserted_value($inserts, 'BOT_TRIAGE_MODE') === 'watch');
 check('reporting to AbuseIPDB is OFF by default', bt_inserted_value($inserts, 'BOT_TRIAGE_ABUSEIPDB_REPORT') === 'false');
 check('forwarded headers are never believed by default (proxy none)', bt_inserted_value($inserts, 'BOT_TRIAGE_PROXY_MODE') === 'none');
-check('the limits are the S8 defaults: 20 / 60 / ajax 60, ban 30 minutes',
+check('the limits are the S8 defaults: 20 / 60, ajax 60 / 120, ban 30 minutes',
     bt_inserted_value($inserts, 'BOT_TRIAGE_BURST_LIMIT') === '20' && bt_inserted_value($inserts, 'BOT_TRIAGE_MINUTE_LIMIT') === '60'
-    && bt_inserted_value($inserts, 'BOT_TRIAGE_AJAX_LIMIT') === '60' && bt_inserted_value($inserts, 'BOT_TRIAGE_BAN_MINUTES') === '30');
+    && bt_inserted_value($inserts, 'BOT_TRIAGE_AJAX_LIMIT') === '60' && bt_inserted_value($inserts, 'BOT_TRIAGE_AJAX_MINUTE_LIMIT') === '120'
+    && bt_inserted_value($inserts, 'BOT_TRIAGE_BAN_MINUTES') === '30');
 check('the guest cart limit is off by default', bt_inserted_value($inserts, 'BOT_TRIAGE_GUEST_CART_LINES') === '0');
 $secret = (string)bt_inserted_value($inserts, 'BOT_TRIAGE_SECRET');
 check('the human-check key is 48 random hex characters, masked in the list view',
@@ -184,7 +187,7 @@ $GLOBALS['db'] = $db;
 (new ScriptedInstaller($db, new BtErrors()))->doInstall();
 check('the group is created once, with plain SQL', $db->groupMade && count($db->matching('INSERT INTO zen_configuration_group')) === 1);
 check('its sort order is set to its own id, as core does', count($db->matching('UPDATE zen_configuration_group SET sort_order = 77 WHERE configuration_group_id = 77')) === 1);
-check('the settings go in the new group', count($db->matching(', 77, ')) >= 23 && ($GLOBALS['bt_pages']['configBotTriage']['params'] ?? '') === 'gID=77');
+check('the settings go in the new group', count($db->matching(', 77, ')) >= 24 && ($GLOBALS['bt_pages']['configBotTriage']['params'] ?? '') === 'gID=77');
 
 section('a database refusal stops the install');
 class BtFailingDb extends BtInstallerDb
@@ -208,8 +211,31 @@ check('and stops there: no settings, no pages', $db->matching('INSERT IGNORE INT
 section('upgrade');
 $db = bt_db('YES');
 (new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
-check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 6 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 23);
+check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 6 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 24);
 check('it drops and deletes nothing', $db->matching('DROP') === [] && $db->matching('DELETE') === []);
+
+section('a counters table from before the per-minute ajax window');
+$columns = static function (array $names) {
+    return array_map(static function ($n) {
+        return ['COLUMN_NAME' => $n];
+    }, $names);
+};
+$db = bt_db('YES');
+$db->answers = ['FROM information_schema.COLUMNS' => $columns(['k', 'b_start', 'b_count', 'm_start', 'm_count', 'a_start', 'a_count'])] + $db->answers;
+(new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
+$drop = array_keys(array_filter($db->log, static function ($s) {
+    return strpos($s, 'DROP TABLE IF EXISTS zen_bot_triage_counters') !== false;
+}));
+$create = array_keys(array_filter($db->log, static function ($s) {
+    return strpos($s, 'CREATE TABLE IF NOT EXISTS zen_bot_triage_counters') !== false;
+}));
+check('it is dropped (only running counts) and made again with am_start and am_count', count($drop) === 1 && count($create) === 1 && $drop[0] < $create[0]
+    && strpos($db->log[$create[0]], 'am_count') !== false);
+check('and no other table is dropped', count($db->matching('DROP')) === 1);
+$db = bt_db('YES');
+$db->answers = ['FROM information_schema.COLUMNS' => $columns(['k', 'b_start', 'b_count', 'm_start', 'm_count', 'a_start', 'a_count', 'am_start', 'am_count'])] + $db->answers;
+(new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
+check('a current counters table is left alone', $db->matching('DROP') === []);
 
 section('uninstall');
 check('(both pages are registered going in)', isset($GLOBALS['bt_pages']['configBotTriage'], $GLOBALS['bt_pages']['toolsBotTriage']));

@@ -7,7 +7,7 @@ Bot Triage stops fake-cart and flood bots before they cost your store anything. 
 ## What It Does
 
 - **Finds the real visitor address.** Behind Cloudflare or another proxy, Bot Triage believes forwarded address headers only from that proxy. From anyone else it removes them, so nobody can fake an address to slip past a limit or get someone else banned. On Zen Cart 1.5.8 through 2.2 this also fixes the address Zen Cart itself records on orders and in Who's Online.
-- **Limits how fast one address can ask for pages.** The defaults are more than 20 page requests in 10 seconds, or more than 60 in a minute. They come from a week of a real store's traffic, where the busiest real buyer made 11 and 20. Calls to ajax.php (instant search, One Page Checkout) have their own, higher limit and never count against the page limits.
+- **Limits how fast one address can ask for pages.** The defaults are more than 20 page requests in 10 seconds, or more than 60 in a minute. They come from a week of a real store's traffic, where the busiest real buyer made 11 and 20. Calls to ajax.php (instant search, One Page Checkout) have their own, higher limits (more than 60 in 10 seconds, or more than 120 in a minute) and never count against the page limits.
 - **Bans for a while.** An address that crosses a limit is refused for 30 minutes, or sent to a human check if you use Cloudflare Turnstile.
 - **Lets search engines through, verified.** Google, Bing, Apple and DuckDuckGo are recognized by the address lists they publish themselves. A browser name alone never gets anyone through.
 - **Whitelist and block list.** Your own addresses are never counted. Known bad ones are always refused, and the admin page prints them as .htaccess lines so the web server can refuse them for free.
@@ -45,6 +45,7 @@ All settings are under Configuration > Bot Triage.
 | Burst Limit (Requests in 10 Seconds) | 20 | Page requests per address in any 10 seconds |
 | Minute Limit (Requests per Minute) | 60 | Page requests per address in any minute |
 | Ajax Limit (ajax.php Calls in 10 Seconds) | 60 | ajax.php calls per address in any 10 seconds |
+| Ajax Minute Limit (ajax.php Calls per Minute) | 120 | ajax.php calls per address in any minute |
 | Ban Length (Minutes) | 30 | How long a crossed limit lasts |
 | When a Limit Is Crossed | challenge | challenge (needs Turnstile keys) or refuse |
 | Human Check Lasts (Minutes) | 30 | How long a passed check is trusted |

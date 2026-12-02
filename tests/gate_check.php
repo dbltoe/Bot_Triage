@@ -1,0 +1,133 @@
+<?php
+/**
+ * The storefront gate (init_bot_triage_gate.php) against a fake database: what it counts, and
+ * what it decides from the counts it reads back.
+ *
+ * Run with: watch (default) | enforce-ajax-minute | enforce-page | enforce-banned
+ *
+ * In watch mode the gate never stops the request, so every scenario runs in this process. In
+ * enforce mode a refusal ends the request with exit, so each enforce scenario runs in a child
+ * process that prints its page and, on the way out, the statements it sent.
+ */
+
+require __DIR__ . '/_bootstrap.php';
+
+$mode = $argv[1] ?? 'watch';
+define('IS_ADMIN_FLAG', false);
+define('DB_PREFIX', 'zen_');
+define('BOT_TRIAGE_STATUS', 'true');
+define('BOT_TRIAGE_MODE', $mode === 'watch' ? 'watch' : 'enforce');
+define('BOT_TRIAGE_ON_LIMIT', 'refuse');
+define('BOT_TRIAGE_WHITELIST', '198.51.100.0/24');
+define('BOT_TRIAGE_BLOCKLIST', '192.0.2.66');
+define('BOT_TRIAGE_SECRET', 'gate-check-secret');
+// The limits are left to their defaults: 20 / 60 pages, 60 / 120 ajax.php.
+
+const VISITOR = '203.0.113.5';
+
+/**
+ * One request through the gate. $counts is the counter row the database "reads back" after the
+ * write; $expires a ban's expiry (0 = none). Returns the fake database.
+ */
+function bt_gate($ip, $ajax, array $counts = [], $expires = 0)
+{
+    $db = new BtDb();
+    $row = array_merge(['b_count' => 1, 'm_count' => 1, 'a_count' => 0, 'am_count' => 0], $counts);
+    $row['expires'] = $expires ?: null;
+    $db->answers['SELECT c.b_count, c.m_count, c.a_count, c.am_count, b.expires'] = [$row];
+    $GLOBALS['db'] = $db;
+    $_SERVER['REMOTE_ADDR'] = $ip;
+    $_SERVER['SCRIPT_NAME'] = $ajax ? '/ajax.php' : '/index.php';
+    $_SERVER['REQUEST_URI'] = $ajax ? '/ajax.php?act=x&method=y' : '/index.php?main_page=index';
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    unset($_SERVER['BOT_TRIAGE_CLIENT_IP']);
+    include bt_plugin_dir() . '/catalog/includes/init_includes/init_bot_triage_gate.php';
+    return $db;
+}
+
+/** The counter write, without the random housekeeping DELETEs. */
+function bt_counter_write(BtDb $db)
+{
+    return $db->matching('INSERT INTO zen_bot_triage_counters')[0] ?? '';
+}
+
+function bt_events(BtDb $db)
+{
+    return $db->matching('INSERT INTO zen_bot_triage_events');
+}
+
+if ($mode === 'watch') {
+    section('what is counted');
+    $db = bt_gate(VISITOR, false);
+    $write = bt_counter_write($db);
+    check('a page request writes the page windows only', strpos($write, 'b_count = IF(b_start > ') !== false && strpos($write, 'm_count = IF(m_start > ') !== false
+        && strpos($write, 'a_count = IF') === false && strpos($write, 'am_count = IF') === false);
+    check('a new counter row starts all four windows (page counts 1, ajax 0)', preg_match('~\(k, b_start, b_count, m_start, m_count, a_start, a_count, am_start, am_count\) VALUES \(\'203\.0\.113\.5\', (\d+), 1, \1, 1, \1, 0, \1, 0\)~', $write) === 1);
+    $db = bt_gate(VISITOR, true);
+    $write = bt_counter_write($db);
+    check('an ajax.php call writes both ajax windows only', strpos($write, 'a_count = IF(a_start > ') !== false && strpos($write, 'am_count = IF(am_start > ') !== false
+        && strpos($write, 'b_count = IF') === false && strpos($write, 'm_count = IF(m_start') === false);
+    check('the ajax windows are 10 seconds and a minute', preg_match('~a_count = IF\(a_start > (\d+) - 10,~', $write) === 1 && preg_match('~am_count = IF\(am_start > (\d+) - 60,~', $write) === 1);
+    check('a new row for an ajax call counts 1 in each ajax window and 0 pages', preg_match('~VALUES \(\'203\.0\.113\.5\', (\d+), 0, \1, 0, \1, 1, \1, 1\)~', $write) === 1);
+
+    section('the ajax.php limits (watch mode: recorded, never refused)');
+    $db = bt_gate(VISITOR, true, ['a_count' => 61, 'am_count' => 61]);
+    $ev = bt_events($db);
+    check('crossing 60 in 10 seconds is recorded as would_refuse ajax_limit', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'ajax_limit'") !== false && strpos($ev[0], "'ajax 61 in 10 s, 61 in 60 s'") !== false);
+    $db = bt_gate(VISITOR, true, ['a_count' => 30, 'am_count' => 121]);
+    $ev = bt_events($db);
+    check('a steady pace under it, but over 120 in a minute, is recorded as would_refuse ajax_minute_limit', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'ajax_minute_limit'") !== false && strpos($ev[0], "'ajax 30 in 10 s, 121 in 60 s'") !== false);
+    check('120 in a minute is still fine', bt_events(bt_gate(VISITOR, true, ['a_count' => 30, 'am_count' => 120])) === []);
+    check('only the crossing is recorded, not every call after it', bt_events(bt_gate(VISITOR, true, ['a_count' => 30, 'am_count' => 122])) === []);
+    check('watch mode never bans', bt_gate(VISITOR, true, ['a_count' => 61, 'am_count' => 121])->matching('zen_bot_triage_bans (') === []);
+    check('ajax counts never trip the page limits', bt_events(bt_gate(VISITOR, false, ['b_count' => 5, 'm_count' => 5, 'a_count' => 500, 'am_count' => 900])) === []);
+
+    section('the page limits');
+    $ev = bt_events(bt_gate(VISITOR, false, ['b_count' => 21, 'm_count' => 21]));
+    check('more than 20 in 10 seconds: would_refuse burst_limit', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'burst_limit'") !== false);
+    $ev = bt_events(bt_gate(VISITOR, false, ['b_count' => 10, 'm_count' => 61]));
+    check('more than 60 in a minute: would_refuse minute_limit', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'minute_limit'") !== false);
+    check('20 and 60 are still fine', bt_events(bt_gate(VISITOR, false, ['b_count' => 20, 'm_count' => 60])) === []);
+
+    section('who is never counted');
+    check('a whitelisted address touches no table', bt_gate('198.51.100.7', true, ['a_count' => 999])->log === []);
+    check('Googlebot, by Google\'s own published list, touches no table', bt_gate('66.249.66.1', false, ['b_count' => 999])->log === []);
+    $db = bt_gate('192.0.2.66', false);
+    check('a block-listed address is recorded (would_refuse blocklist) and not counted', count($db->matching("('would_refuse', 'blocklist'")) === 1 && bt_counter_write($db) === '');
+
+    foreach (['enforce-ajax-minute', 'enforce-page', 'enforce-banned'] as $child) {
+        bt_run_self(__FILE__, $child);
+    }
+} else {
+    // Enforce: the gate exits on a refusal; report what it wrote as the request ends.
+    register_shutdown_function(static function () use ($mode) {
+        $db = $GLOBALS['db'];
+        $out = ob_get_clean();
+        section("enforce mode ($mode)");
+        if ($mode === 'enforce-ajax-minute') {
+            check('a steady ajax.php pace over 120 a minute is refused with the Too Many Requests page', strpos($out, '<title>Too Many Requests</title>') !== false);
+            check('and banned, reason ajax_minute_limit, for 30 minutes', preg_match("~INSERT INTO zen_bot_triage_bans \(k, reason, expires, created_at, hits\) VALUES \('203\.0\.113\.5', 'ajax_minute_limit', (\d+), NOW\(\), 1\)~", implode("\n", $db->log), $m) === 1
+                && abs((int)$m[1] - time() - 1800) <= 5);
+            check('recorded as refused, and handed to AbuseIPDB as a block', count($db->matching("('refused', 'ajax_minute_limit'")) === 1 && count($db->matching("INSERT INTO zen_bot_triage_deferrals")) === 1);
+        } elseif ($mode === 'enforce-page') {
+            check('a page burst over 20 is refused', strpos($out, '<title>Too Many Requests</title>') !== false && count($db->matching("'burst_limit', ")) >= 2);
+        } else {
+            check('a banned address is refused before anything else is decided', strpos($out, '<title>Too Many Requests</title>') !== false && $db->matching('zen_bot_triage_events') === []);
+        }
+        bt_done("gate behaves ($mode)");
+    });
+    ob_start();
+    if ($mode === 'enforce-ajax-minute') {
+        bt_gate(VISITOR, true, ['a_count' => 30, 'am_count' => 121]);
+    } elseif ($mode === 'enforce-page') {
+        bt_gate(VISITOR, false, ['b_count' => 21, 'm_count' => 21]);
+    } else {
+        bt_gate(VISITOR, false, ['b_count' => 2, 'm_count' => 2], time() + 600);
+    }
+    ob_end_clean();
+    echo "  FAIL  the gate let a refused request through\n";
+    echo "FAIL: the request was not stopped ($mode)\n";
+    exit(1);
+}
+
+bt_done('gate behaves (watch)');

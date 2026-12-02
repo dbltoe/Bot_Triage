@@ -5,7 +5,7 @@
 First release.
 
 - The real visitor address behind Cloudflare or another proxy; forwarded headers from anyone else are removed.
-- An early gate before Zen Cart starts a session: rate limits (20 in 10 seconds, 60 a minute), a separate ajax.php limit (60 in 10 seconds), bans, whitelist and block list.
+- An early gate before Zen Cart starts a session: rate limits (20 in 10 seconds, 60 a minute), separate ajax.php limits (60 in 10 seconds, 120 a minute), bans, whitelist and block list.
 - Search engines recognized by their own published address lists.
 - Optional Cloudflare Turnstile human check instead of a refusal.
 - Cart guards: the buy_now referer check for Zen Cart 1.5.8 through 2.2.0, and an optional guest cart line limit.

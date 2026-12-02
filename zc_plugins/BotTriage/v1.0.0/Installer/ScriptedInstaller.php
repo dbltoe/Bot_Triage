@@ -86,8 +86,31 @@ class ScriptedInstaller extends ScriptedInstallBase
         return !$row->EOF && in_array(strtoupper((string)$row->fields['SUPPORT']), ['YES', 'DEFAULT'], true);
     }
 
+    /**
+     * A counters table from before the per-minute ajax window has no am_count column. Its rows are
+     * only running counts, so it's dropped and made again rather than altered.
+     */
+    protected function btDropOutdatedCounters()
+    {
+        $columns = $this->dbConn->Execute(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $this->dbConn->prepare_input(TABLE_BOT_TRIAGE_COUNTERS) . "'"
+        );
+        $names = [];
+        foreach ($columns as $column) {
+            $names[] = strtolower((string)($column['COLUMN_NAME'] ?? ''));
+        }
+        if ($names !== [] && !in_array('am_count', $names, true)) {
+            return $this->executeInstallerSql("DROP TABLE IF EXISTS " . TABLE_BOT_TRIAGE_COUNTERS);
+        }
+        return true;
+    }
+
     protected function btCreateTables()
     {
+        if ($this->btDropOutdatedCounters() === false) {
+            return false;
+        }
         $counterEngine = $this->btMemoryEngineAvailable() ? 'MEMORY' : 'InnoDB';
         $statements = [
             "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_COUNTERS . " (
@@ -98,6 +121,8 @@ class ScriptedInstaller extends ScriptedInstallBase
                 m_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
                 a_start INT UNSIGNED NOT NULL DEFAULT 0,
                 a_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                am_start INT UNSIGNED NOT NULL DEFAULT 0,
+                am_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
                 PRIMARY KEY (k),
                 KEY idx_bt_m_start (m_start) USING BTREE
             ) ENGINE=$counterEngine",
@@ -253,7 +278,9 @@ class ScriptedInstaller extends ScriptedInstallBase
             $key('BOT_TRIAGE_MINUTE_LIMIT', 'Minute Limit (Requests per Minute)', '60',
                 'Page requests one address may make in any minute. The busiest real buyer measured made 20.', 60),
             $key('BOT_TRIAGE_AJAX_LIMIT', 'Ajax Limit (ajax.php Calls in 10 Seconds)', '60',
-                'ajax.php calls (instant search, One Page Checkout) have their own, higher limit. The busiest real shopper measured made 36.', 70),
+                'ajax.php calls (instant search, One Page Checkout) have their own, higher limits and never count toward the page limits. The busiest shopper measured made 36 requests in 10 seconds, pages and ajax.php together.', 70),
+            $key('BOT_TRIAGE_AJAX_MINUTE_LIMIT', 'Ajax Minute Limit (ajax.php Calls per Minute)', '120',
+                'ajax.php calls one address may make in any minute, so a bot that keeps a steady pace under the 10-second limit is still caught. The busiest shopper measured made 67 requests in a minute, pages and ajax.php together.', 75),
             $key('BOT_TRIAGE_BAN_MINUTES', 'Ban Length (Minutes)', '30',
                 'How long an address that crosses a limit is refused (or sent to the human check).', 80),
             $key('BOT_TRIAGE_ON_LIMIT', 'When a Limit Is Crossed', 'challenge',
