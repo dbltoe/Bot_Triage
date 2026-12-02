@@ -100,5 +100,9 @@ $check('cookie expired', BotTriage::passCookieValid('198.51.100.7'), false);
 $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('2001:db8:aa:bb::1'), $exp);
 $check('cookie same /64', BotTriage::passCookieValid('2001:db8:aa:bb::99'), true);
 
-echo "core_check: PASS $pass  FAIL $fail\n";
-exit($fail === 0 ? 0 : 1);
+if ($fail > 0) {
+    echo "FAIL: $fail of " . ($pass + $fail) . " core checks failed\n";
+    exit(1);
+}
+echo "PASS: $pass core checks\n";
+exit(0);

@@ -1,0 +1,140 @@
+<?php
+/**
+ * The signup rules (auto.bot_triage_signup.php), driven through the notifier the way core's
+ * create_account.php and Customer::create() drive them, against a fake database.
+ *
+ * Run with: enforce (default) | watch | relaxed | disabled
+ *
+ * Settings are constants, so each mode runs in its own process; the default run starts the others
+ * and folds their results into its own.
+ */
+
+require __DIR__ . '/_bootstrap.php';
+
+$mode = $argv[1] ?? 'enforce';
+define('IS_ADMIN_FLAG', false);
+define('DB_PREFIX', 'zen_');
+define('BOT_TRIAGE_STATUS', $mode === 'disabled' ? 'false' : 'true');
+define('BOT_TRIAGE_MODE', $mode === 'watch' ? 'watch' : 'enforce');
+define('BOT_TRIAGE_SIGNUP_NETWORK', $mode === 'relaxed' ? 'off' : 'refuse');
+define('BOT_TRIAGE_SIGNUP_MAX_PER_IP', $mode === 'relaxed' ? '0' : '3');
+define('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', $mode === 'relaxed' ? '0' : '10');
+define('BOT_TRIAGE_WHITELIST', '20.0.0.99');
+// No ABUSEIPDB_API_KEY: the shipped list alone decides, and nothing leaves the machine.
+
+require bt_plugin_dir() . '/catalog/includes/classes/observers/auto.bot_triage_signup.php';
+$lang = require bt_plugin_dir() . '/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php';
+
+// The real shipped list (core_check uses a small synthetic one instead).
+const HOME = '203.0.113.5';    // TEST-NET-3: reserved for documentation, never anyone's network
+const HOSTING = '20.0.0.1';    // Microsoft Azure
+
+section("the shipped list (mode: $mode)");
+check(HOME . ' is not a hosting network and ' . HOSTING . ' is', !BotTriage::inDatacenterList(HOME) && BotTriage::inDatacenterList(HOSTING) && BotTriage::inDatacenterList('20.0.0.99'));
+
+/**
+ * One create-account attempt: the validation notifier with the form's $error, then (if the form
+ * passed) Customer::create()'s notifier with the new id. Returns [error, db, messages].
+ */
+function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42)
+{
+    $db = new BtDb();
+    $db->answers['SELECT SUM(ip ='] = [['by_ip' => (string)$byIp, 'by_net' => (string)$byNet]];
+    $GLOBALS['db'] = $db;
+    $GLOBALS['messageStack'] = new BtMessageStack();
+    $_SERVER['REMOTE_ADDR'] = $ip;
+    unset($_SERVER['BOT_TRIAGE_CLIENT_IP']);
+    $_SERVER['HTTP_USER_AGENT'] = "Test'Agent";
+    $_POST['email_address'] = "o'brien@example.invalid";
+    BotTriage::$signupRowId = 0;
+    base::$observers = [];
+    new zcObserverBotTriageSignup();
+    $notifier = new BtNotifier();
+    $error = $errorBefore;
+    $notifier->notify('NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK', [], $error);
+    if ($error === false) {
+        $notifier->notify('NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD', ['customer_id' => $newId, 'customers_firstname' => 'x']);
+    }
+    return [$error, $db, $GLOBALS['messageStack']->messages];
+}
+
+function bt_attempt_row(BtDb $db)
+{
+    return $db->matching('INSERT INTO zen_bot_triage_signups')[0] ?? '';
+}
+
+if ($mode === 'enforce') {
+    section('an ordinary signup (enforce mode)');
+    [$error, $db] = bt_signup(HOME);
+    $row = bt_attempt_row($db);
+    check('the form goes through', $error === false);
+    check('the attempt is recorded as accepted, with address, network and email', strpos($row, "'accepted', '', ''") !== false && strpos($row, "'203.0.113.5', '203.0.113.0/24', 'o\\'brien@example.invalid'") !== false);
+    check('the email and user agent are escaped', strpos($row, "o\\'brien") !== false && strpos($row, "Test\\'Agent") !== false);
+    check('it counts only accepted and watched attempts from this network in the last day', count($db->matching("WHERE network = '203.0.113.0/24' AND verdict IN ('accepted', 'would_refuse') AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)")) === 1);
+    check('the new account is tied to its attempt', count($db->matching('UPDATE zen_bot_triage_signups SET customers_id = 42 WHERE id = 1 LIMIT 1')) === 1);
+    check('nothing else is written (no event for an ordinary signup)', $db->matching('zen_bot_triage_events') === []);
+
+    section('from a hosting network');
+    [$error, $db, $messages] = bt_signup(HOSTING);
+    $row = bt_attempt_row($db);
+    check('refused: the form\'s own $error is set, so core writes no account and sends no email', $error === true);
+    check('recorded as refused, hosting_network, found in the shipped list', strpos($row, "'refused', 'hosting_network', 'list'") !== false);
+    check('the visitor sees the VPN message on the create-account form', $messages === [['class' => 'create_account', 'message' => $lang['BOT_TRIAGE_SIGNUP_REFUSED'], 'type' => 'error']]);
+    check('a signup_refused event goes to the Activity tab', count($db->matching("('signup_refused', 'hosting_network'")) === 1);
+    check('no caps query is needed once the network decided it', $db->matching('SELECT SUM(ip =') === []);
+    check('nothing tries to tie an account to it', $db->matching('UPDATE zen_bot_triage_signups') === []);
+
+    section('the daily caps');
+    [$error, $db, $messages] = bt_signup(HOME, 3, 3);
+    check('a 4th account from one address in a day is refused (per_address_cap)', $error === true && strpos(bt_attempt_row($db), "'refused', 'per_address_cap'") !== false);
+    check('with the "try again tomorrow" message', ($messages[0]['message'] ?? '') === $lang['BOT_TRIAGE_SIGNUP_TOO_MANY']);
+    [$error, $db] = bt_signup(HOME, 2, 2);
+    check('the 3rd is allowed', $error === false && strpos(bt_attempt_row($db), "'accepted'") !== false);
+    [$error, $db] = bt_signup(HOME, 0, 10);
+    check('an 11th from one network is refused (per_network_cap)', $error === true && strpos(bt_attempt_row($db), "'refused', 'per_network_cap'") !== false);
+    [$error] = bt_signup(HOME, 0, 9);
+    check('the 10th is allowed', $error === false);
+
+    section('what it leaves alone');
+    [$error, $db, $messages] = bt_signup(HOSTING, 0, 0, true);
+    check('a form core already refused is neither judged nor recorded', $error === true && $db->log === [] && $messages === []);
+    [$error, $db] = bt_signup('20.0.0.99', 50, 50);
+    check('a whitelisted address is accepted, even on a hosting network and over the caps', $error === false && strpos(bt_attempt_row($db), "'accepted', '', ''") !== false && $db->matching('SELECT SUM') === []);
+    [$error, $db] = bt_signup('not-an-ip', 0, 0, false, 0);
+    check('no usable address: the check judges and records nothing, and the form goes on', $error === false && $db->log === []);
+
+    section('an account made some other way');
+    $db = new BtDb();
+    $GLOBALS['db'] = $db;
+    $_SERVER['REMOTE_ADDR'] = HOME;
+    unset($_SERVER['BOT_TRIAGE_CLIENT_IP']);
+    BotTriage::$signupRowId = 0;
+    base::$observers = [];
+    new zcObserverBotTriageSignup();
+    (new BtNotifier())->notify('NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD', ['customer_id' => 77]);
+    check('it gets a created_elsewhere row with its customer id (PayPal Express and the like)', strpos(bt_attempt_row($db), "VALUES (77, '203.0.113.5', '203.0.113.0/24', '', 'created_elsewhere'") !== false);
+
+    bt_run_self(__FILE__, 'watch');
+    bt_run_self(__FILE__, 'relaxed');
+    bt_run_self(__FILE__, 'disabled');
+} elseif ($mode === 'watch') {
+    section('watch mode');
+    [$error, $db, $messages] = bt_signup(HOSTING);
+    check('a hosting-network signup goes through', $error === false && $messages === []);
+    check('recorded as would_refuse, so the Suspect Accounts list can find it', strpos(bt_attempt_row($db), "'would_refuse', 'hosting_network', 'list'") !== false);
+    check('a signup_would_refuse event goes to the Activity tab', count($db->matching("('signup_would_refuse', 'hosting_network'")) === 1);
+    check('and the account is tied to its attempt', count($db->matching('UPDATE zen_bot_triage_signups SET customers_id = 42')) === 1);
+    [$error, $db] = bt_signup(HOME, 3, 3);
+    check('over a cap: goes through, recorded as would_refuse', $error === false && strpos(bt_attempt_row($db), "'would_refuse', 'per_address_cap'") !== false);
+} elseif ($mode === 'relaxed') {
+    section('network check off, caps 0 (no limit)');
+    [$error, $db] = bt_signup(HOSTING, 99, 99);
+    check('a hosting-network signup far over any cap is accepted', $error === false && strpos(bt_attempt_row($db), "'accepted', '', ''") !== false);
+    check('and still recorded, so the Signups tab shows it', count($db->matching('INSERT INTO zen_bot_triage_signups')) === 1);
+} else {
+    section('Bot Triage switched off');
+    [$error, $db, $messages] = bt_signup(HOSTING, 99, 99);
+    check('nothing is judged, recorded or shown', $error === false && $db->log === [] && $messages === []);
+}
+
+bt_done("signup rules behave (mode: $mode)");

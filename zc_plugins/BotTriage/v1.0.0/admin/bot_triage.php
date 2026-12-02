@@ -99,9 +99,14 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
     $btFh = fopen($btFile, 'w');
     $btExported = 0;
     if ($btFh !== false) {
-        fputcsv($btFh, ['customers_id', 'firstname', 'lastname', 'email', 'telephone', 'created', 'logons', 'signup_ip', 'network', 'datacenter', 'verdict', 'reason']);
+        fputcsv($btFh, ['customers_id', 'firstname', 'lastname', 'email', 'telephone', 'created', 'logons', 'signup_ip', 'network', 'datacenter', 'verdict', 'reason'], ',', '"', '');
         foreach ($btRows as $btRow) {
-            fputcsv($btFh, array_values($btRow));
+            // Names and emails are whatever the signup typed: a cell starting with = + - @ (or a
+            // tab or return) would run as a formula in a spreadsheet, so it's quoted as text.
+            fputcsv($btFh, array_map(static function ($btCell) {
+                $btCell = (string)$btCell;
+                return ($btCell !== '' && strpos("=+-@\t\r", $btCell[0]) !== false) ? "'" . $btCell : $btCell;
+            }, array_values($btRow)), ',', '"', '');   // explicit separators: PHP 8.4+ deprecates the default escape
             $btExported++;
         }
         fclose($btFh);

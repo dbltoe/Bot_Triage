@@ -14,6 +14,10 @@
  * @license  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GNU General Public License v2.0
  */
 
+if (!defined('IS_ADMIN_FLAG')) {
+    die('Illegal Access');
+}
+
 if (!class_exists('BotTriage', false)) {
 
     class BotTriage
@@ -407,6 +411,9 @@ if (!class_exists('BotTriage', false)) {
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 3,
                 CURLOPT_TIMEOUT => 5,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_HTTPHEADER => $headers,
                 CURLOPT_USERAGENT => 'Bot Triage for Zen Cart/' . self::VERSION,
             ];
