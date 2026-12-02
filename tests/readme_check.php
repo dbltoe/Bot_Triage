@@ -81,11 +81,14 @@ $evil = btr_markdown_html("# <script>alert(1)</script>\n\n<img src=x onerror=ale
 check('markup in the file comes out escaped, never live', stripos($evil, '<script') === false && stripos($evil, '<img') === false && stripos($evil, '<b>') === false
     && stripos($evil, '<i>') === false && strpos($evil, 'href="javascript') === false && strpos($evil, '"onmouseover') === false);
 preg_match_all('~https?://[^\s<>()"\']+~', $readme, $urls);
+// The house Donations section's two links, exactly; anything else must be GitHub or the GNU license.
+$donate = ['https://myzencartzone.com/index.php?main_page=page&id=215', 'https://www.zen-cart.com/donate'];
 $hosts = array_values(array_unique(array_map(static function ($u) {
     return (string)parse_url($u, PHP_URL_HOST);
-}, $urls[0])));
+}, array_diff($urls[0], $donate))));
 sort($hosts);
-check('it links only GitHub and the GNU license (' . implode(', ', $hosts) . ')', $hosts === ['github.com', 'www.gnu.org']);
+check('it links only GitHub and the GNU license, plus the two donation pages (' . implode(', ', $hosts) . ')', $hosts === ['github.com', 'www.gnu.org']);
+check('the Donations section sits just above the Changelog, with both donation links', preg_match('~\n## Donations\n.*' . preg_quote($donate[0], '~') . '.*' . preg_quote($donate[1], '~') . '\n\n## Changelog\n~s', $readme) === 1);
 
 section('the docs');
 $docs = ['docs/INSTALL.md', 'docs/CONFIGURATION.md', 'docs/COMPATIBILITY.md', 'docs/CUSTOMIZING.md'];

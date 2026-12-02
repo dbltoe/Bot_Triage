@@ -93,6 +93,13 @@ Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy
 
 Upgrade in Plugin Manager; your settings are kept. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed.
 
+## Donations
+
+This plugin is free. If it has saved you time or money, a donation is always welcome.
+
+- Donate to JEANDRET, who maintains this plugin: https://myzencartzone.com/index.php?main_page=page&id=215
+- Donate to Zen Cart, the free, open-source software this plugin runs on: https://www.zen-cart.com/donate
+
 ## Changelog
 
 See `CHANGELOG.md`. Version 1.0.0 is the first release.

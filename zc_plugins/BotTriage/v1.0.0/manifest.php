@@ -61,7 +61,7 @@ return [
         . 'the free Cloudflare Turnstile plugin. Starts in Watch mode (records, refuses nothing) until you choose '
         . 'Enforce under Configuration &gt; Bot Triage.'
         . $btLinks,
-    'pluginAuthor' => 'My Zen Cart Host (dbltoe)',
+    'pluginAuthor' => 'myZenCartZone.com (dbltoe)',
     'pluginId' => 0, // the Plugins Library listing id, set when the listing exists
     'zcVersions' => ['v158', 'v200', 'v210', 'v220', 'v230', 'v300'],
     'changelog' => 'changelog.txt',
