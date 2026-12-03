@@ -10,8 +10,9 @@
  *                Apple, DuckDuckGo
  *   cloudflare   https://www.cloudflare.com/ips-v4 and ips-v6
  *   datacenters  Bot Triage's own ASN list = X4BNet/lists_vpn input/datacenter/ASN.txt +
- *                input/vpn/ASN.txt (MIT) + brianhama/bad-asn-list (MIT) + AS17243 (Byte Node, by
- *                hand: no list has it), turned into prefixes with ipverse/as-ip-blocks (CC0).
+ *                input/vpn/ASN.txt (MIT) + brianhama/bad-asn-list (MIT) + AS17243 (Byte Node) and
+ *                AS43444 (Fast Servers), by hand: no list has them, turned into prefixes with
+ *                ipverse/as-ip-blocks (CC0).
  *                Nobody else's generated range list is shipped (X4BNet's generated files carry
  *                IPLocate's CC BY-SA; RIPEstat bars redistribution).
  *
@@ -106,7 +107,13 @@ foreach (['v4' => 'https://www.cloudflare.com/ips-v4', 'v6' => 'https://www.clou
 writeData("$out/cloudflare.php", 'Cloudflare proxy ranges', $cf, ['From https://www.cloudflare.com/ips-v4 and ips-v6.']);
 
 // ------------------------------------------------------------ hosting / datacenter / VPN networks
-$asns = [17243 => 'Byte Node LLC (added by hand; seen sending bot signups)'];
+// Added by hand: hosting networks no source list has, each seen sending bot signups. ipverse's own
+// "hosting" label was not taken wholesale: it also covers Apple, Cloudflare, universities, some
+// mobile carriers and corporate proxies (checked 2026-12-03).
+$asns = [
+    17243 => 'Byte Node LLC (added by hand; seen sending bot signups)',
+    43444 => 'BNS-AS Fast Servers (Pty) Ltd (added by hand; bot account flood in zencart/zencart#8073)',
+];
 foreach (['datacenter', 'vpn'] as $kind) {
     $text = '';
     foreach (['main', 'master'] as $branch) {
@@ -139,7 +146,7 @@ $bad = array_intersect($neverFlag, array_keys($asns));
 if ($bad !== []) {
     throw new RuntimeException('carrier ASN(s) on the hosting list: ' . implode(', ', $bad));
 }
-foreach ([11878, 212238, 9009, 203020, 17243] as $mustHave) {
+foreach ([11878, 212238, 9009, 203020, 17243, 43444] as $mustHave) {
     if (!isset($asns[$mustHave])) {
         throw new RuntimeException("expected hosting ASN missing: AS$mustHave");
     }
@@ -199,7 +206,7 @@ foreach (array_keys($asns) as $asn) {
 foreach ($droppedIsp as $asn => $desc) {
     echo "dropped AS$asn (ipverse category isp): $desc\n";
 }
-foreach ([11878, 212238, 9009, 203020] as $mustHave) {
+foreach ([11878, 212238, 9009, 203020, 43444] as $mustHave) {
     if ($asnFile($mustHave) === '') {
         throw new RuntimeException("ipverse has no prefixes for AS$mustHave: check the archive layout");
     }
@@ -229,6 +236,6 @@ foreach ($ranges as $r) {
 writeData("$out/datacenters.php", 'hosting, datacenter and VPN networks', ['v4' => $merged, 'v6' => array_values(array_unique($v6))], [
     count($asns) . " ASNs ($found found in ipverse); " . count($merged) . ' IPv4 ranges, ' . count(array_unique($v6)) . ' IPv6 prefixes.',
     'ASN list: X4BNet/lists_vpn input/datacenter + input/vpn ASN.txt (MIT, Copyright (c) X4B), brianhama/bad-asn-list (MIT, Copyright (c) Brian Hamachek),',
-    'plus AS17243 by hand. Prefixes: ipverse/as-ip-blocks (CC0).',
+    'plus AS17243 and AS43444 by hand. Prefixes: ipverse/as-ip-blocks (CC0).',
 ]);
 echo "done: " . count($asns) . " ASNs, $found with prefixes\n";
