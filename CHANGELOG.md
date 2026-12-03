@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 (unreleased)
+## 1.0.1 (2026-12-03)
 
 - A problem with Bot Triage's own tables no longer stops the storefront. If one of its queries fails, the visitor is let through, the error is noted once every 10 minutes in the logs folder, and nothing is reported to AbuseIPDB while it lasts. Before, every storefront page stopped with "An Error occurred".
 - The Status tab shows whether Bot Triage's tables are working, and says so when they're older than its files (a newer copy uploaded over the same version folder).
