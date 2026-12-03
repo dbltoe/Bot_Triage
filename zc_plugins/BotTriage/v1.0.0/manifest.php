@@ -62,7 +62,7 @@ return [
         . 'Enforce under Configuration &gt; Bot Triage.'
         . $btLinks,
     'pluginAuthor' => 'myZenCartZone.com (dbltoe)',
-    'pluginId' => 0, // the Plugins Library listing id, set when the listing exists
+    'pluginId' => 3038, // the Plugins Library listing id
     'zcVersions' => ['v158', 'v200', 'v210', 'v220', 'v230', 'v300'],
     'changelog' => 'changelog.txt',
     'github_repo' => $btGithubUrl,
