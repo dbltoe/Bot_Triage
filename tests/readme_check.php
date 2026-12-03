@@ -71,12 +71,13 @@ eval(substr($page, $a, $b - $a));
 $html = btr_markdown_html($readme);
 check('the guide renders with every heading', substr_count($html, '<h1>') === 1 && substr_count($html, '<h2>') === preg_match_all('~^## ~m', $readme));
 check('the settings render as a table, every row with three cells', substr_count($html, '<table>') === 1 && strpos($html, '<td>Enable Bot Triage?</td>') !== false
-    && preg_match_all('~<tr>~', $html) === preg_match_all('~<tr>(<t([hd])>.*?</t\2>){3}</tr>~', $html) && preg_match_all('~<tr>~', $html) === 28);
+    && preg_match_all('~<tr>~', $html) === preg_match_all('~<tr>(<t([hd])(?: scope="col")?>.*?</t\2>){3}</tr>~', $html) && preg_match_all('~<tr>~', $html) === 28);
 check('the lists render', substr_count($html, '<ol>') === 1 && substr_count($html, '<ul>') >= 4);
 check('no Markdown left unrendered', strpos($html, '**') === false && strpos($html, '`') === false);
-check('nothing in the render but the tags the renderer makes', preg_match('~<(?!/?(h[1-3]|p|ul|ol|li|blockquote|pre|code|table|thead|tbody|tr|th|td|strong|em|a)[ >])~', $html) === 0);
+check('nothing in the render but the tags the renderer makes', preg_match('~<(?!/?(h[1-3]|p|ul|ol|li|blockquote|pre|code|table|thead|tbody|tr|th|td|strong|em|a|div|span)[ >])~', $html) === 0);
 check('every link opens in a new window with no opener or referrer', preg_match_all('~<a ~', $html) >= 4
     && preg_match_all('~<a ~', $html) === preg_match_all('~<a href="https?://[^"]+" target="_blank" rel="noopener noreferrer">~', $html));
+
 $evil = btr_markdown_html("# <script>alert(1)</script>\n\n<img src=x onerror=alert(1)> [x](javascript:alert(1))\n\n| <b>a</b> | `<i>` |\n| --- | --- |\n| \"onmouseover=\"x | javascript:alert(1) |\n\n```\n</code></pre><script>x</script>\n```\n");
 check('markup in the file comes out escaped, never live', stripos($evil, '<script') === false && stripos($evil, '<img') === false && stripos($evil, '<b>') === false
     && stripos($evil, '<i>') === false && strpos($evil, 'href="javascript') === false && strpos($evil, '"onmouseover') === false);
@@ -93,6 +94,18 @@ check('it links only GitHub and the GNU license, plus the donation pages and the
 check('the Support section links the same forum thread as the Plugin Manager button', $forumUrl === ''
     || preg_match('~\n## Support\n\n[^\n]*\(' . preg_quote($forumUrl, '~') . '\)~', $readme) === 1);
 check('the Donations section sits just above the Changelog, with both donation links', preg_match('~\n## Donations\n.*' . preg_quote($donate[0], '~') . '.*' . preg_quote($donate[1], '~') . '\n\n## Changelog\n~s', $readme) === 1);
+
+section('accessibility (WCAG 2.2)');
+check('every new-window link says so to screen readers', preg_match_all('~<a ~', $html) === substr_count($html, '<span class="sr"> (opens in a new window)</span></a>'));
+check('column headings carry scope="col"', substr_count($html, '<th>') === 0 && substr_count($html, '<th scope="col">') === 3);
+check('the table scrolls in a named, focusable region (not display:block on the table)', preg_match('~<div class="scroll" role="region" tabindex="0" aria-label="[^"]+"><table>~', $html) === 1
+    && strpos($page, 'display:block') === false);
+$codeBlocks = btr_markdown_html("```\nclosed\n```\n\n```\nleft open\n");
+check('code blocks can be scrolled from the keyboard (closed and left open)', strpos($codeBlocks, '<pre>') === false && substr_count($codeBlocks, '<pre tabindex="0"><code>') === 2);
+check('the table region is named after the heading above it (Settings)', preg_match('~<h2>Settings</h2>.*<div class="scroll" role="region" tabindex="0" aria-label="Settings"><table>~s', $html) === 1);
+check('visible keyboard focus and a screen-reader-only class in the page style', strpos($page, ':focus-visible{outline:3px solid #0b3d91') !== false && strpos($page, '.sr{position:absolute;width:1px;height:1px;') !== false);
+check('the page has a language, a title and a main landmark', strpos($page, '<html lang="en">') !== false && strpos($page, '<title>Bot Triage ReadMe</title>') !== false
+    && strpos($page, '<main>') !== false);
 
 section('the docs');
 $docs = ['docs/INSTALL.md', 'docs/CONFIGURATION.md', 'docs/COMPATIBILITY.md', 'docs/CUSTOMIZING.md'];

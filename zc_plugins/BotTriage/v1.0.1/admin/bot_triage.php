@@ -204,16 +204,42 @@ $btPluginRow = static function ($key) use ($db) {
 <head>
 <?php require DIR_WS_INCLUDES . 'admin_html_head.php'; ?>
 <style>
+  /* WCAG 2.2 AAA contrast (7:1) for every color pair this page sets, at rest and on hover/focus/press.
+     Admin Bootstrap 3's own button colors are 4.56:1 (primary), 3.96:1 (danger), 1.95:1 (warning). */
   .bt-tabs a { margin: 0 4px 4px 0; }
   .bt-table td, .bt-table th { vertical-align: top; }
-  .bt-ok { color: #0a5c2b; font-weight: bold; }
-  .bt-warn { color: #8a1c00; font-weight: bold; }
-  .bt-pre { white-space: pre; font-family: monospace; background: #f6f6f6; padding: 8px; border: 1px solid #ccc; }
+  .bt-ok { color: #0a5c2b; font-weight: bold; }    /* 8.14:1 on white, 7.74:1 on a striped row */
+  .bt-warn { color: #8a1c00; font-weight: bold; }  /* 9.35:1 on white, 8.88:1 on a striped row */
+  .bt-pre { white-space: pre; overflow-x: auto; font-family: monospace; font-size: inherit; color: #333; background: #f6f6f6; padding: 8px; border: 1px solid #ccc; border-radius: 0; }  /* 11.69:1 */
+  .bt-admin .btn-primary,
+  .bt-admin .btn-primary:focus,
+  .bt-admin .btn-primary.focus { color: #fff; background-color: #1f4e79; border-color: #173a5a; }  /* 8.66:1 */
+  .bt-admin .btn-primary:hover,
+  .bt-admin .btn-primary:active,
+  .bt-admin .btn-primary.active,
+  .bt-admin .btn-primary:active:hover,
+  .bt-admin .btn-primary:active:focus,
+  .bt-admin .btn-primary.active:hover,
+  .bt-admin .btn-primary.active:focus { color: #fff; background-color: #173a5a; border-color: #0f2a42; }  /* 11.74:1 */
+  .bt-admin .btn-danger,
+  .bt-admin .btn-danger:focus,
+  .bt-admin .btn-danger.focus { color: #fff; background-color: #9b1c1c; border-color: #7a1515; }  /* 8.15:1 */
+  .bt-admin .btn-danger:hover,
+  .bt-admin .btn-danger:active,
+  .bt-admin .btn-danger:active:hover,
+  .bt-admin .btn-danger:active:focus { color: #fff; background-color: #7a1515; border-color: #5c1010; }  /* 10.79:1 */
+  .bt-admin a:focus-visible,
+  .bt-admin .btn:focus-visible,
+  .bt-admin input:focus-visible,
+  .bt-admin select:focus-visible,
+  .bt-admin textarea:focus-visible,
+  .bt-admin [tabindex="0"]:focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px; }
+  .bt-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 </style>
 </head>
 <body>
 <?php require DIR_WS_INCLUDES . 'header.php'; ?>
-<div class="container-fluid">
+<main class="container-fluid bt-admin">
   <h1><?php echo HEADING_TITLE; ?></h1>
   <p>
     <?php
@@ -229,14 +255,28 @@ $btPluginRow = static function ($key) use ($db) {
     }
     ?>
   </p>
-  <p class="bt-tabs">
+  <nav class="bt-tabs" aria-label="<?php echo $btH(BT_TABS_LABEL); ?>">
     <?php
     foreach (['status' => BT_TAB_STATUS, 'activity' => BT_TAB_ACTIVITY, 'bans' => BT_TAB_BANS, 'lists' => BT_TAB_LISTS, 'signups' => BT_TAB_SIGNUPS, 'suspects' => BT_TAB_SUSPECTS] as $btId => $btLabel) {
-        echo '<a class="btn ' . ($btId === $btTab ? 'btn-primary' : 'btn-default') . '" href="' . $btHref($btUrl($btId)) . '">' . $btLabel . '</a>';
+        echo '<a class="btn ' . ($btId === $btTab ? 'btn-primary" aria-current="page' : 'btn-default') . '" href="' . $btHref($btUrl($btId)) . '">' . $btLabel . '</a>';
     }
     ?>
-  </p>
+  </nav>
 <?php
+// A table that may scroll sideways on a narrow screen: a named region that takes keyboard focus,
+// so it can be scrolled without a mouse.
+$btTableOpen = static function ($label) use ($btH) {
+    return '<div class="table-responsive" role="region" tabindex="0" aria-label="' . $btH($label) . '"><table class="table table-striped bt-table">';
+};
+// Column headings; one given as [text] is read out by screen readers but not shown (a column of
+// buttons or checkboxes).
+$btCols = static function (array $cols) use ($btH) {
+    $out = '<thead><tr>';
+    foreach ($cols as $col) {
+        $out .= '<th scope="col">' . (is_array($col) ? '<span class="bt-sr">' . $btH($col[0]) . '</span>' : $btH($col)) . '</th>';
+    }
+    return $out . '</tr></thead>';
+};
 // ---------------------------------------------------------------- Status
 if ($btTab === 'status') {
     $btRows = [];
@@ -324,9 +364,9 @@ if ($btTab === 'status') {
     $btDc = BotTriage::data('datacenters');
     $btRows[] = ['Shipped Lists', $btCrawlers . ' search-engine ranges, ' . (count($btDc['v4'] ?? []) + count($btDc['v6'] ?? [])) . ' hosting-network ranges',
         ($btCrawlers === 0 ? '<span class="bt-warn">The search-engine list is empty, so no crawler is exempt.</span>' : '')];
-    echo '<div class="table-responsive"><table class="table table-striped bt-table"><tbody>';
+    echo $btTableOpen(BT_TAB_STATUS) . $btCols([[BT_COL_CHECK], [BT_COL_RESULT], [BT_COL_ADVICE]]) . '<tbody>';
     foreach ($btRows as $btR) {
-        echo '<tr><th style="width:28%">' . $btH($btR[0]) . '</th><td style="width:22%">' . $btR[1] . '</td><td>' . $btR[2] . '</td></tr>';
+        echo '<tr><th scope="row" style="width:28%">' . $btH($btR[0]) . '</th><td style="width:22%">' . $btR[1] . '</td><td>' . $btR[2] . '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
@@ -337,7 +377,7 @@ if ($btTab === 'activity') {
         "SELECT event, reason, COUNT(*) AS n, COUNT(DISTINCT ip_key) AS keys_n FROM " . TABLE_BOT_TRIAGE_EVENTS . "
           WHERE created_at > DATE_SUB(NOW(), INTERVAL 1 DAY) GROUP BY event, reason ORDER BY n DESC"
     );
-    echo '<h2>Last 24 Hours</h2><div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>Event</th><th>Reason</th><th>Count</th><th>Addresses</th></tr></thead><tbody>';
+    echo '<h2>Last 24 Hours</h2>' . $btTableOpen('Last 24 Hours') . $btCols(['Event', 'Reason', 'Count', 'Addresses']) . '<tbody>';
     if ($btSummary->EOF) {
         echo '<tr><td colspan="4">' . BT_NONE . '</td></tr>';
     }
@@ -346,7 +386,7 @@ if ($btTab === 'activity') {
     }
     echo '</tbody></table></div>';
     $btEvents = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_EVENTS . " ORDER BY id DESC LIMIT 200");
-    echo '<h2>Latest 200</h2><div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>When</th><th>Event</th><th>Reason</th><th>Address</th><th>Detail</th><th>Page</th><th>User Agent</th></tr></thead><tbody>';
+    echo '<h2>Latest 200</h2>' . $btTableOpen('Latest 200') . $btCols(['When', 'Event', 'Reason', 'Address', 'Detail', 'Page', 'User Agent']) . '<tbody>';
     if ($btEvents->EOF) {
         echo '<tr><td colspan="7">' . BT_NONE . '</td></tr>';
     }
@@ -360,7 +400,7 @@ if ($btTab === 'activity') {
 // ---------------------------------------------------------------- Bans
 if ($btTab === 'bans') {
     $btBans = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE expires > " . time() . " ORDER BY expires DESC LIMIT 500");
-    echo '<div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>Address</th><th>Reason</th><th>Until</th><th>Hits</th><th></th></tr></thead><tbody>';
+    echo $btTableOpen(BT_TAB_BANS) . $btCols(['Address', 'Reason', 'Until', 'Hits', [BT_COL_ACTION]]) . '<tbody>';
     if ($btBans->EOF) {
         echo '<tr><td colspan="5">' . BT_NONE . '</td></tr>';
     }
@@ -368,7 +408,7 @@ if ($btTab === 'bans') {
         echo '<tr><td>' . $btH($btRow['k']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . $btH(date('Y-m-d H:i:s', (int)$btRow['expires'])) . '</td><td>' . (int)$btRow['hits'] . '</td><td>'
             . zen_draw_form('bt_unban', FILENAME_BOT_TRIAGE, 'tab=bans&action=unban', 'post')
             . zen_draw_hidden_field('k', $btRow['k'])
-            . '<button type="submit" class="btn btn-warning btn-sm">' . BT_BUTTON_UNBAN . '</button></form></td></tr>';
+            . '<button type="submit" class="btn btn-default btn-sm">' . BT_BUTTON_UNBAN . '<span class="bt-sr"> ' . $btH(sprintf(BT_FOR, $btRow['k'])) . '</span></button></form></td></tr>';
     }
     echo '</tbody></table></div>';
 }
@@ -376,10 +416,12 @@ if ($btTab === 'bans') {
 // ---------------------------------------------------------------- Lists
 if ($btTab === 'lists') {
     echo zen_draw_form('bt_lists', FILENAME_BOT_TRIAGE, 'tab=lists&action=save_lists', 'post');
-    echo '<div class="row"><div class="col-sm-6"><h2>Whitelist</h2><p>Never counted, checked or refused.</p>'
-        . '<textarea name="whitelist" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) . '</textarea></div>'
-        . '<div class="col-sm-6"><h2>Block List</h2><p>Always refused (enforce mode).</p>'
-        . '<textarea name="blocklist" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST'))) . '</textarea></div></div>'
+    // Each heading is also the field's label (a label inside the heading), and the line under it
+    // is the field's description.
+    echo '<div class="row"><div class="col-sm-6"><h2><label for="bt-whitelist">Whitelist</label></h2><p id="bt-whitelist-help">Never counted, checked or refused.</p>'
+        . '<textarea name="whitelist" id="bt-whitelist" aria-describedby="bt-whitelist-help" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) . '</textarea></div>'
+        . '<div class="col-sm-6"><h2><label for="bt-blocklist">Block List</label></h2><p id="bt-blocklist-help">Always refused (enforce mode).</p>'
+        . '<textarea name="blocklist" id="bt-blocklist" aria-describedby="bt-blocklist-help" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST'))) . '</textarea></div></div>'
         . '<p style="margin-top:10px"><button type="submit" class="btn btn-primary">' . BT_BUTTON_SAVE_LISTS . '</button></p></form>';
     $btBlock = BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST');
     if ($btBlock !== []) {
@@ -393,12 +435,14 @@ if ($btTab === 'lists') {
             $btOld .= 'Deny from ' . $btEntry . "\n";
         }
         echo '<h2>.htaccess Lines</h2><p>Paste one of these into your store\'s root .htaccess to refuse the block list at the web server, which costs nothing. The first form is Apache 2.4\'s own and LiteSpeed honors it; use the second only on a server that needs it. Bot Triage never edits .htaccess itself.</p>'
-            . '<div class="bt-pre">' . $btH($btLines) . '</div><br><div class="bt-pre">' . $btH($btOld) . '</div>';
+            . '<pre class="bt-pre" role="region" tabindex="0" aria-label="' . $btH(BT_HTACCESS_NEW) . '">' . $btH($btLines) . '</pre>'
+            . '<pre class="bt-pre" role="region" tabindex="0" aria-label="' . $btH(BT_HTACCESS_OLD) . '">' . $btH($btOld) . '</pre>';
     }
 
     // Blocked countries and networks: empty unless the owner lists some.
-    $btScopeSelect = static function ($name, $value) use ($btH) {
-        $out = '<select name="' . $name . '" class="form-control">';
+    // Both menus are "Applies To" on screen; a screen reader also hears which list ($for) it's for.
+    $btScopeSelect = static function ($name, $value, $for) use ($btH) {
+        $out = '<label for="bt-' . $name . '" style="margin-top:6px">' . BT_APPLIES_TO . '<span class="bt-sr"> (' . $btH($for) . ')</span></label><select name="' . $name . '" id="bt-' . $name . '" class="form-control">';
         foreach (['signups' => BT_SCOPE_SIGNUPS, 'storewide' => BT_SCOPE_STOREWIDE] as $btV => $btL) {
             $out .= '<option value="' . $btV . '"' . ($btV === $value ? ' selected' : '') . '>' . $btH($btL) . '</option>';
         }
@@ -409,12 +453,12 @@ if ($btTab === 'lists') {
     }, BotTriage::blockCodes('network')));
     echo '<h2>' . BT_HEADING_BLOCKS . '</h2><p>' . BT_BLOCKS_INTRO . '</p>';
     echo zen_draw_form('bt_blocks', FILENAME_BOT_TRIAGE, 'tab=lists&action=save_blocks', 'post');
-    echo '<div class="row"><div class="col-sm-6"><h3>' . BT_HEADING_COUNTRIES . '</h3><p>' . BT_COUNTRIES_HELP . '</p>'
-        . '<textarea name="country_codes" rows="3" class="form-control">' . $btH(implode(', ', BotTriage::blockCodes('country'))) . '</textarea>'
-        . '<label style="margin-top:6px">' . BT_APPLIES_TO . '</label>' . $btScopeSelect('country_scope', BotTriage::blockScope('country')) . '</div>'
-        . '<div class="col-sm-6"><h3>' . BT_HEADING_NETWORKS . '</h3><p>' . BT_NETWORKS_HELP . '</p>'
-        . '<textarea name="network_codes" rows="3" class="form-control">' . $btH($btNetworksText) . '</textarea>'
-        . '<label style="margin-top:6px">' . BT_APPLIES_TO . '</label>' . $btScopeSelect('network_scope', BotTriage::blockScope('network')) . '</div></div>'
+    echo '<div class="row"><div class="col-sm-6"><h3><label for="bt-country_codes">' . BT_HEADING_COUNTRIES . '</label></h3><p id="bt-country_codes-help">' . BT_COUNTRIES_HELP . '</p>'
+        . '<textarea name="country_codes" id="bt-country_codes" aria-describedby="bt-country_codes-help" rows="3" class="form-control">' . $btH(implode(', ', BotTriage::blockCodes('country'))) . '</textarea>'
+        . $btScopeSelect('country_scope', BotTriage::blockScope('country'), BT_HEADING_COUNTRIES) . '</div>'
+        . '<div class="col-sm-6"><h3><label for="bt-network_codes">' . BT_HEADING_NETWORKS . '</label></h3><p id="bt-network_codes-help">' . BT_NETWORKS_HELP . '</p>'
+        . '<textarea name="network_codes" id="bt-network_codes" aria-describedby="bt-network_codes-help" rows="3" class="form-control">' . $btH($btNetworksText) . '</textarea>'
+        . $btScopeSelect('network_scope', BotTriage::blockScope('network'), BT_HEADING_NETWORKS) . '</div></div>'
         . '<p style="margin-top:10px"><button type="submit" class="btn btn-primary">' . BT_BUTTON_SAVE_BLOCKS . '</button></p></form>';
 
     $btStored = [];
@@ -435,7 +479,7 @@ if ($btTab === 'lists') {
         }
     }
     if ($btListed !== []) {
-        echo '<div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>' . BT_COL_LISTED . '</th><th>' . BT_COL_NAME . '</th><th>' . BT_COL_APPLIES . '</th><th>' . BT_COL_RANGES . '</th><th>' . BT_COL_DOWNLOADED . '</th></tr></thead><tbody>';
+        echo $btTableOpen(BT_HEADING_BLOCKS) . $btCols([BT_COL_LISTED, BT_COL_NAME, BT_COL_APPLIES, BT_COL_RANGES, BT_COL_DOWNLOADED]) . '<tbody>';
         foreach ($btListed as [$btKind, $btCode]) {
             $btRow = $btStored[$btKind . ':' . $btCode] ?? null;
             $btName = $btKind === 'country' ? ($btCountryNames[$btCode] ?? ($btRow['name'] ?? '')) : ($btRow['name'] ?? '');
@@ -446,21 +490,21 @@ if ($btTab === 'lists') {
         }
         echo '</tbody></table></div>';
         echo zen_draw_form('bt_refresh', FILENAME_BOT_TRIAGE, 'tab=lists&action=refresh_blocks', 'post')
-            . '<p><button type="submit" class="btn btn-default">' . BT_BUTTON_REFRESH_BLOCKS . '</button> ' . BT_REFRESH_HELP . '</p></form>';
+            . '<p><button type="submit" class="btn btn-default" aria-describedby="bt-refresh-help">' . BT_BUTTON_REFRESH_BLOCKS . '</button> <span id="bt-refresh-help">' . BT_REFRESH_HELP . '</span></p></form>';
     }
 }
 
 // ---------------------------------------------------------------- Signups
 if ($btTab === 'signups') {
     $btSign = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " ORDER BY id DESC LIMIT 300");
-    echo '<div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th>When</th><th>Verdict</th><th>Reason</th><th>Customer</th><th>Email</th><th>Address</th><th>Network</th><th>Hosting</th></tr></thead><tbody>';
+    echo $btTableOpen(BT_TAB_SIGNUPS) . $btCols(['When', 'Verdict', 'Reason', 'Customer', 'Email', 'Address', 'Network', 'Hosting']) . '<tbody>';
     if ($btSign->EOF) {
         echo '<tr><td colspan="8">' . BT_NONE . '</td></tr>';
     }
     foreach ($btSign as $btRow) {
         $btCid = (int)$btRow['customers_id'];
         echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['verdict']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>'
-            . ($btCid > 0 ? '<a href="' . $btHref(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '">' . $btCid . '</a>' : '')
+            . ($btCid > 0 ? '<a href="' . $btHref(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '"><span class="bt-sr">' . BT_EDIT_CUSTOMER . ' </span>' . $btCid . '</a>' : '')
             . '</td><td>' . $btH($btRow['email']) . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH($btRow['network']) . '</td><td>' . $btH($btRow['datacenter']) . '</td></tr>';
     }
     echo '</tbody></table></div>';
@@ -483,9 +527,9 @@ if ($btTab === 'suspects') {
             AND (s.datacenter <> '' OR s.verdict = 'would_refuse')
           ORDER BY s.created_at DESC LIMIT 500"
     );
-    echo '<p>Accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over the daily signup caps while Bot Triage was watching. Bot Triage only knows about signups made while it was installed. Removing saves a file listing the accounts first, in your logs folder, and skips any account that has ordered in the meantime.</p>';
+    echo '<p id="bt-suspects-help">Accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over the daily signup caps while Bot Triage was watching. Bot Triage only knows about signups made while it was installed. Removing saves a file listing the accounts first, in your logs folder, and skips any account that has ordered in the meantime.</p>';
     echo zen_draw_form('bt_suspects', FILENAME_BOT_TRIAGE, 'tab=suspects&action=export', 'post', 'id="bt-suspects"');
-    echo '<div class="table-responsive"><table class="table table-striped bt-table"><thead><tr><th></th><th>ID</th><th>Name</th><th>Email</th><th>Created</th><th>Logins</th><th>Address</th><th>Why Listed</th></tr></thead><tbody>';
+    echo $btTableOpen(BT_TAB_SUSPECTS) . $btCols([[BT_COL_SELECT], 'ID', 'Name', 'Email', 'Created', 'Logins', 'Address', 'Why Listed']) . '<tbody>';
     if ($btSus->EOF) {
         echo '<tr><td colspan="8">' . BT_NONE . '</td></tr>';
     }
@@ -500,16 +544,18 @@ if ($btTab === 'suspects') {
         if ((int)$btRow['burst'] > 3) {
             $btWhy[] = (int)$btRow['burst'] . ' signups from its network in 24 hours';
         }
-        echo '<tr><td><input type="checkbox" name="cid[]" value="' . (int)$btRow['customers_id'] . '"></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
+        $btSel = 'bt-cid-' . (int)$btRow['customers_id'];
+        echo '<tr><td><input type="checkbox" name="cid[]" id="' . $btSel . '" value="' . (int)$btRow['customers_id'] . '">'
+            . '<label for="' . $btSel . '" class="bt-sr">' . $btH(sprintf(BT_SELECT_ACCOUNT, (int)$btRow['customers_id'], trim($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']))) . '</label></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
             . $btH($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']) . '</td><td>' . $btH($btRow['customers_email_address']) . '</td><td>'
             . $btH($btRow['created']) . '</td><td>' . (int)$btRow['logons'] . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH(implode('; ', $btWhy)) . '</td></tr>';
     }
     echo '</tbody></table></div>';
-    echo '<p><button type="submit" class="btn btn-default">' . BT_BUTTON_EXPORT . '</button> '
-        . '<button type="submit" class="btn btn-danger" formaction="' . $btHref(zen_href_link(FILENAME_BOT_TRIAGE, 'tab=suspects&action=remove')) . '" onclick="return confirm(' . $btH(json_encode(BT_CONFIRM_REMOVE)) . ');">' . BT_BUTTON_REMOVE . '</button></p></form>';
+    echo '<p><button type="submit" class="btn btn-default" aria-describedby="bt-suspects-help">' . BT_BUTTON_EXPORT . '</button> '
+        . '<button type="submit" class="btn btn-danger" aria-describedby="bt-suspects-help" formaction="' . $btHref(zen_href_link(FILENAME_BOT_TRIAGE, 'tab=suspects&action=remove')) . '" onclick="return confirm(' . $btH(json_encode(BT_CONFIRM_REMOVE)) . ');">' . BT_BUTTON_REMOVE . '</button></p></form>';
 }
 ?>
-</div>
+</main>
 <?php require DIR_WS_INCLUDES . 'footer.php'; ?>
 </body>
 </html>

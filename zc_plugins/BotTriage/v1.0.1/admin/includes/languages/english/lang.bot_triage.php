@@ -52,4 +52,17 @@ return [
     'BT_REFRESHED_BLOCKS' => 'Blocked countries and networks downloaded again.',
     'BT_BLOCK_FAILED' => 'Could not download, so not blocked yet: %s',
     'BT_SKIPPED_CODES' => 'Not saved, because they aren\'t two-letter country codes or AS numbers: %s',
+
+    // Read out by screen readers, not shown.
+    'BT_TABS_LABEL' => 'Bot Triage Sections',
+    'BT_COL_CHECK' => 'Check',
+    'BT_COL_RESULT' => 'Result',
+    'BT_COL_ADVICE' => 'What to Do',
+    'BT_COL_ACTION' => 'Action',
+    'BT_COL_SELECT' => 'Select',
+    'BT_FOR' => 'for %s',
+    'BT_SELECT_ACCOUNT' => 'Select account %d, %s',
+    'BT_EDIT_CUSTOMER' => 'Edit customer',
+    'BT_HTACCESS_NEW' => '.htaccess lines, Apache 2.4 form',
+    'BT_HTACCESS_OLD' => '.htaccess lines, older form',
 ];

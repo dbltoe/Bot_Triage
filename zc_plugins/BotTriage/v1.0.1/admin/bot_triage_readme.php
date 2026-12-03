@@ -49,7 +49,8 @@ if (!function_exists('btr_markdown_html')) {
         $quote = [];
         $code = null;      // lines of an open ``` block, or null
         $table = [];       // rows of an open | table
-        $flush = static function () use (&$html, &$para, &$list, &$items, &$quote, &$table) {
+        $heading = 'Table'; // the latest heading's text: names the next table for screen readers
+        $flush = static function () use (&$html, &$para, &$list, &$items, &$quote, &$table, &$heading) {
             if ($para !== []) {
                 $html .= '<p>' . btr_markdown_inline(implode(' ', $para)) . "</p>\n";
                 $para = [];
@@ -77,21 +78,23 @@ if (!function_exists('btr_markdown_html')) {
                 }
                 $rule = isset($rows[1]) ? implode('', $rows[1]) : '';
                 $head = ($rule !== '' && preg_match('/^[\s:-]+$/', $rule) === 1);
-                $html .= "<table>
+                // A wide table scrolls inside a named region that takes keyboard focus.
+                $html .= '<div class="scroll" role="region" tabindex="0" aria-label="' . htmlspecialchars($heading, ENT_QUOTES, 'UTF-8') . "\"><table>
 ";
                 foreach ($rows as $i => $cells) {
                     if ($head && $i === 1) {
                         continue;
                     }
-                    $tag = ($head && $i === 0) ? 'th' : 'td';
+                    $tag = ($head && $i === 0) ? 'th scope="col"' : 'td';
+                    $end = ($head && $i === 0) ? 'th' : 'td';
                     $html .= '<tr>';
                     foreach ($cells as $cell) {
-                        $html .= "<$tag>" . btr_markdown_inline($cell) . "</$tag>";
+                        $html .= "<$tag>" . btr_markdown_inline($cell) . "</$end>";
                     }
                     $html .= "</tr>
 ";
                 }
-                $html .= "</table>
+                $html .= "</table></div>
 ";
                 $table = [];
             }
@@ -103,7 +106,7 @@ if (!function_exists('btr_markdown_html')) {
                     $flush();
                     $code = [];
                 } else {
-                    $html .= '<pre><code>' . htmlspecialchars(implode("\n", $code), ENT_QUOTES, 'UTF-8') . "</code></pre>\n";
+                    $html .= '<pre tabindex="0"><code>' . htmlspecialchars(implode("\n", $code), ENT_QUOTES, 'UTF-8') . "</code></pre>\n";
                     $code = null;
                 }
                 continue;
@@ -126,6 +129,7 @@ if (!function_exists('btr_markdown_html')) {
             if (preg_match('/^(#{1,3})\s+(.+)$/', $trim, $m)) {
                 $flush();
                 $n = strlen($m[1]);
+                $heading = str_replace(['**', '`'], '', $m[2]);
                 $html .= "<h$n>" . btr_markdown_inline($m[2]) . "</h$n>\n";
                 continue;
             }
@@ -157,7 +161,7 @@ if (!function_exists('btr_markdown_html')) {
             $para[] = $trim;
         }
         if ($code !== null) {
-            $html .= '<pre><code>' . htmlspecialchars(implode("\n", $code), ENT_QUOTES, 'UTF-8') . "</code></pre>\n";
+            $html .= '<pre tabindex="0"><code>' . htmlspecialchars(implode("\n", $code), ENT_QUOTES, 'UTF-8') . "</code></pre>\n";
         }
         $flush();
         return $html;
@@ -183,7 +187,7 @@ if (!function_exists('btr_markdown_html')) {
         $text = preg_replace_callback('~https?://[^\s<>()"\']+~', static function ($m) {
             $url = rtrim($m[0], '.,;:');
             $tail = substr($m[0], strlen($url));
-            return '<a href="' . $url . '" target="_blank" rel="noopener noreferrer">' . $url . '</a>' . $tail;
+            return '<a href="' . $url . '" target="_blank" rel="noopener noreferrer">' . $url . '<span class="sr"> (opens in a new window)</span></a>' . $tail;
         }, $text);
         return preg_replace_callback('/\x00(\d+)\x00/', static function ($m) use ($codes) {
             return $codes[(int)$m[1]];
@@ -219,11 +223,16 @@ p,li{margin:0 0 10px}
 code{background:#f4f6f9;padding:1px 5px;border-radius:4px;font-size:.92em}
 pre{background:#f4f6f9;padding:12px 14px;border-radius:6px;overflow:auto;line-height:1.4;margin:12px 0}
 pre code{background:none;padding:0}
-table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.95em;display:block;overflow-x:auto}
+.scroll{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.95em}
 th,td{border:1px solid #c8ccd0;padding:6px 10px;text-align:left;vertical-align:top}
 th{background:#f4f6f9}
 blockquote{border-left:4px solid #8a6500;background:#fff8e1;padding:10px 14px;margin:12px 0}
 a{color:#0b3d91}
+a:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid #0b3d91;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Contrast (WCAG 2.2 AAA is 7:1): text #1b1f24 16.56:1 on white, 15.30:1 on #f4f6f9, 15.59:1 on #fff8e1;
+   links #0b3d91 10.04:1 on white, 9.28:1 on #f4f6f9. */
 </style>
 </head>
 <body>

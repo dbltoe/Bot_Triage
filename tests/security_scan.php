@@ -169,7 +169,7 @@ bt_report('every value the admin page prints from the database is escaped', bt_s
     '~\(int\)\$btRow~', '~\$btH\(\$btRow~', '~\$btWhy\[\] = .*\$btRow\[\'(datacenter|reason)\'\]~',
     '~\$btStored\[\$btRow\[\'kind\'\] \. \':\' \. \$btRow\[\'code\'\]\] = \$btRow;$~',   // an array key, not output
 ]));
-check('the list entries it prints are validated addresses, escaped', strpos($admin, 'BotTriage::validEntry($btEntry)') !== false && strpos($admin, "'<div class=\"bt-pre\">' . \$btH(\$btLines) . '</div>") !== false);
+check('the list entries it prints are validated addresses, escaped', strpos($admin, 'BotTriage::validEntry($btEntry)') !== false && strpos($admin, "aria-label=\"' . \$btH(BT_HTACCESS_NEW) . '\">' . \$btH(\$btLines) . '</pre>'") !== false);
 
 section('SQL');
 bt_report('no request data straight into SQL', bt_scan($code, '~(SELECT|INSERT|UPDATE|DELETE|WHERE|VALUES)\b[^;]*\$_(GET|POST|REQUEST|COOKIE|SERVER)~i', [
@@ -182,7 +182,13 @@ section('the ReadMe page (the one file allowed to read a file and echo a variabl
 $readme = $code[$README];
 check('it reads only its own README.md', substr_count($readme, 'file_get_contents(') === 1 && strpos($readme, "\$btrReadmeFile = dirname(__DIR__) . '/README.md';") !== false);
 check('it echoes only the escape-first render', substr_count($readme, 'echo ') === 1 && strpos($readme, '$text = htmlspecialchars((string)$text, ENT_QUOTES, \'UTF-8\');') !== false);
-bt_report('no other file echoes a variable straight out', bt_scan($notReadme, '~\becho\s+\$[a-z_]~i'));
+bt_report('no other file echoes a variable straight out', bt_scan($notReadme, '~\becho\s+\$[a-z_]~i', [
+    // the admin page's escaping helpers: $btH() escapes its value; $btTableOpen() escapes the label
+    '~^admin/bot_triage\.php:.*\becho \$btH\(BT_[A-Z_]+\); \?>~',
+    '~^admin/bot_triage\.php:\s*echo \$btTableOpen\(BT_[A-Z_]+\) \. \$btCols\(~',
+]));
+check('and those helpers do escape', strpos($admin, "return '<div class=\"table-responsive\" role=\"region\" tabindex=\"0\" aria-label=\"' . \$btH(\$label) . '\"><table class=\"table table-striped bt-table\">';") !== false
+    && strpos($admin, "'<span class=\"bt-sr\">' . \$btH(\$col[0]) . '</span>' : \$btH(\$col)") !== false);
 bt_report('no other file reads local files by a computed path', bt_scan($notReadme, '~\b(file_get_contents|readfile|fopen)\s*\(~i', [
     '~^admin/bot_triage\.php:\s*\$btFh = fopen\(\$btFile, \'w\'\);~',
     // the storefront's failed-query note: a fixed name in the logs folder (checked below)
