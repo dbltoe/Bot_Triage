@@ -103,7 +103,7 @@ These rules check every form that creates an account: the Create Account page, t
 
 **Hosting networks** are recognized by a list shipped with the plugin: about 980 hosting, cloud and VPN providers, with mobile and home internet providers kept out on purpose. When the AbuseIPDB plugin is installed with an API key, Bot Triage can also ask AbuseIPDB (next section).
 
-**Suspect Accounts** (Tools > Bot Triage) lists accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over a cap while Bot Triage was watching. Tick the ones you want and click **Export Selected**, or **Export and Remove Selected**. Removing always saves a CSV of those accounts to your logs folder first, and skips any account that has placed an order since the list was drawn. Bot Triage only knows about signups made while it was installed.
+**Suspect Accounts** (Tools > Bot Triage) lists accounts with no orders, two or fewer logins, and a flag: opened from a hosting network, or over a cap, while Bot Triage was watching; or three or more saved addresses, which also finds accounts made before Bot Triage was installed. Tick the ones you want and click **Export Selected**, or **Export and Remove Selected**. Removing always saves a CSV of those accounts to your logs folder first, and skips any account that has placed an order since the list was drawn. The signup flags only cover signups made while Bot Triage was installed.
 
 ### AbuseIPDB
 

@@ -4,7 +4,7 @@
  *
  * Tabs: Status (what's set up and what's missing), Activity (refusals and would-refusals),
  * Bans (lift one), Lists (whitelist, block list, .htaccess lines), Signups (every create-account
- * attempt), Suspect Accounts (no orders, few logins, flagged at signup; export, then remove).
+ * attempt), Suspect Accounts (no orders, few logins, flagged at signup or many saved addresses; export, then remove).
  *
  * Reached only as index.php?cmd=bot_triage, which loads the admin bootstrap first; the guard below
  * answers an empty 404 if this file is requested directly on a server that ignores zc_plugins'
@@ -140,7 +140,8 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
     // Always save the list first: the removal step never runs without its export.
     $btRows = $db->Execute(
         "SELECT c.customers_id, c.customers_firstname, c.customers_lastname, c.customers_email_address, c.customers_telephone,
-                ci.customers_info_date_account_created, ci.customers_info_number_of_logons, s.ip, s.network, s.datacenter, s.verdict, s.reason
+                ci.customers_info_date_account_created, ci.customers_info_number_of_logons, s.ip, s.network, s.datacenter, s.verdict, s.reason,
+                (SELECT COUNT(*) FROM " . TABLE_ADDRESS_BOOK . " ab WHERE ab.customers_id = c.customers_id) AS addresses
            FROM " . TABLE_CUSTOMERS . " c
            LEFT JOIN " . TABLE_CUSTOMERS_INFO . " ci ON ci.customers_info_id = c.customers_id
            LEFT JOIN " . TABLE_BOT_TRIAGE_SIGNUPS . " s ON s.customers_id = c.customers_id
@@ -151,7 +152,7 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
     $btFh = fopen($btFile, 'w');
     $btExported = 0;
     if ($btFh !== false) {
-        fputcsv($btFh, ['customers_id', 'firstname', 'lastname', 'email', 'telephone', 'created', 'logons', 'signup_ip', 'network', 'datacenter', 'verdict', 'reason'], ',', '"', '');
+        fputcsv($btFh, ['customers_id', 'firstname', 'lastname', 'email', 'telephone', 'created', 'logons', 'signup_ip', 'network', 'datacenter', 'verdict', 'reason', 'addresses'], ',', '"', '');
         foreach ($btRows as $btRow) {
             // Names and emails are whatever the signup typed: a cell starting with = + - @ (or a
             // tab or return) would run as a formula in a spreadsheet, so it's quoted as text.
@@ -546,22 +547,27 @@ if ($btTab === 'signups') {
 
 // ---------------------------------------------------------------- Suspect accounts
 if ($btTab === 'suspects') {
+    // An account that never ordered but saved this many addresses is listed even without a signup
+    // record (zencart/zencart#8073: bots filling address books). Core keeps no date on an address,
+    // so it's a count, and it also finds accounts made before Bot Triage was installed.
+    $btManyAddresses = 3;
     $btSus = $db->Execute(
         "SELECT c.customers_id, c.customers_firstname, c.customers_lastname, c.customers_email_address,
                 ci.customers_info_date_account_created AS created, ci.customers_info_number_of_logons AS logons,
-                s.ip, s.datacenter, s.verdict, s.reason,
+                s.ip, s.datacenter, s.verdict, s.reason, COALESCE(ab.n, 0) AS addresses,
                 (SELECT COUNT(*) FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " s2
                   WHERE s2.network = s.network AND s2.verdict IN ('accepted','would_refuse','created_elsewhere')
                     AND s2.created_at BETWEEN DATE_SUB(s.created_at, INTERVAL 1 DAY) AND s.created_at) AS burst
            FROM " . TABLE_CUSTOMERS . " c
-           JOIN " . TABLE_BOT_TRIAGE_SIGNUPS . " s ON s.customers_id = c.customers_id
+           LEFT JOIN " . TABLE_BOT_TRIAGE_SIGNUPS . " s ON s.customers_id = c.customers_id
            LEFT JOIN " . TABLE_CUSTOMERS_INFO . " ci ON ci.customers_info_id = c.customers_id
+           LEFT JOIN (SELECT customers_id, COUNT(*) AS n FROM " . TABLE_ADDRESS_BOOK . " GROUP BY customers_id) ab ON ab.customers_id = c.customers_id
           WHERE NOT EXISTS (SELECT 1 FROM " . TABLE_ORDERS . " o WHERE o.customers_id = c.customers_id)
             AND COALESCE(ci.customers_info_number_of_logons, 0) <= 2
-            AND (s.datacenter <> '' OR s.verdict = 'would_refuse')
-          ORDER BY s.created_at DESC LIMIT 500"
+            AND (s.datacenter <> '' OR s.verdict = 'would_refuse' OR COALESCE(ab.n, 0) >= " . (int)$btManyAddresses . ")
+          ORDER BY COALESCE(s.created_at, ci.customers_info_date_account_created) DESC LIMIT 500"
     );
-    echo '<p id="bt-suspects-help">Accounts with no orders, two or fewer logins, and a flag from signup: opened from a hosting network, or over the daily signup caps while Bot Triage was watching. Bot Triage only knows about signups made while it was installed. Removing saves a file listing the accounts first, in your logs folder, and skips any account that has ordered in the meantime.</p>';
+    echo '<p id="bt-suspects-help">Accounts with no orders, two or fewer logins, and a flag: opened from a hosting network, or over the daily signup caps, while Bot Triage was watching; or ' . (int)$btManyAddresses . ' or more saved addresses, which also finds accounts made before Bot Triage was installed. Removing saves a file listing the accounts first, in your logs folder, and skips any account that has ordered in the meantime.</p>';
     echo zen_draw_form('bt_suspects', FILENAME_BOT_TRIAGE, 'tab=suspects&action=export', 'post', 'id="bt-suspects"');
     echo $btTableOpen(BT_TAB_SUSPECTS) . $btCols([[BT_COL_SELECT], 'ID', 'Name', 'Email', 'Created', 'Logins', 'Address', 'Why Listed']) . '<tbody>';
     if ($btSus->EOF) {
@@ -569,7 +575,8 @@ if ($btTab === 'suspects') {
     }
     foreach ($btSus as $btRow) {
         $btWhy = [];
-        if ($btRow['datacenter'] !== '') {
+        // NULL when Bot Triage has no signup record for the account.
+        if ((string)$btRow['datacenter'] !== '') {
             $btWhy[] = 'hosting network (' . $btRow['datacenter'] . ')';
         }
         if ($btRow['verdict'] === 'would_refuse') {
@@ -577,6 +584,9 @@ if ($btTab === 'suspects') {
         }
         if ((int)$btRow['burst'] > 3) {
             $btWhy[] = (int)$btRow['burst'] . ' signups from its network in 24 hours';
+        }
+        if ((int)$btRow['addresses'] >= $btManyAddresses) {
+            $btWhy[] = (int)$btRow['addresses'] . ' saved addresses';
         }
         $btSel = 'bt-cid-' . (int)$btRow['customers_id'];
         // The label wraps the box, so the whole 44 x 44 area ticks it; its words are for screen readers.

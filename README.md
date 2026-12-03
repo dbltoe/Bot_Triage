@@ -78,7 +78,7 @@ Tools > Bot Triage has six tabs:
 - **Bans:** current bans, each with a Lift Ban button.
 - **Lists:** the whitelist and block list, plus the .htaccess lines for the block list. Below them, the blocked countries and networks, each with its name, how many address ranges it has and when they were downloaded, and a Refresh button.
 - **Signups:** every create-account attempt, with its verdict.
-- **Suspect Accounts:** accounts with no orders, two or fewer logins, and a flag from signup. Export them, or export and remove them. The export is always saved first, in your logs folder.
+- **Suspect Accounts:** accounts with no orders, two or fewer logins, and a flag from signup or three or more saved addresses. Export them, or export and remove them. The export is always saved first, in your logs folder.
 
 ## Working With Other Plugins
 
