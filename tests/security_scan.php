@@ -82,9 +82,10 @@ bt_report('curl only inside BotTriage::http()', bt_scan($code, '~\b(curl_init|cu
     '~^shared/BotTriage\.php:\s*(\$ch = curl_init\(\$url\);|\$body = curl_exec\(\$ch\);|if \(!function_exists\(\'curl_init\'\)\) \{)$~',
 ]));
 preg_match_all('~https://[a-z0-9./_-]+~i', preg_replace('~/\*.*?\*/|(?<=\s)//[^\n]*~s', '', implode("\n", $notReadme)), $m);
-// Links a person clicks (the license, the GitHub and forum-thread buttons) aren't calls the server makes.
+// Links a person clicks (the license, the GitHub and forum-thread buttons, the Status tab's Plugins
+// Library links) aren't calls the server makes.
 $urls = array_values(array_unique(array_filter($m[0], static function ($u) {
-    return strpos($u, 'https://www.gnu.org/') !== 0 && strpos($u, 'https://github.com/dbltoe/') !== 0
+    return strpos($u, 'https://www.gnu.org/') !== 0 && strpos($u, 'https://github.com/dbltoe/') !== 0 && $u !== 'https://www.zen-cart.com/plugins/'
         && preg_match('~^https://www\.zen-cart\.com/threads/\d+$~', $u) !== 1;
 })));
 sort($urls);

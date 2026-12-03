@@ -235,6 +235,21 @@ $btPluginRow = static function ($key) use ($db) {
   .bt-admin textarea:focus-visible,
   .bt-admin [tabindex="0"]:focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px; }
   .bt-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  /* WCAG 2.5.5 Target Size (AAA): every button, link, checkbox and menu is at least 44 x 44 px. */
+  .bt-admin .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; vertical-align: middle; }
+  .bt-admin td a:not(.btn) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  .bt-admin select.form-control { min-height: 44px; }
+  .bt-hit { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; margin: 0; cursor: pointer; }
+  .bt-hit input[type="checkbox"] { width: 20px; height: 20px; margin: 0; cursor: pointer; }
+  /* Status: two columns at 14px, line height 1.5 (WCAG 1.4.8); one column below 992px. */
+  .bt-status { columns: 2; column-gap: 40px; font-size: 14px; line-height: 1.5; color: #333; margin: 0 0 20px; }
+  .bt-status-item { break-inside: avoid; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: baseline; gap: 0 16px; padding: 6px 0; border-bottom: 1px solid #ccc; }
+  .bt-status dt { font-weight: bold; }
+  .bt-status dd { margin: 0; }
+  .bt-status-note { display: block; }
+  .bt-lib { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; color: #0b3d91; text-decoration: underline; }  /* 10.04:1 */
+  .bt-lib:hover, .bt-lib:focus { color: #072a66; text-decoration: underline; }  /* 13.71:1 */
+  @media (max-width: 991px) { .bt-status { columns: 1; } }
 </style>
 </head>
 <body>
@@ -292,24 +307,38 @@ if ($btTab === 'status') {
             $btRows[] = ['Zen Cart TRUSTED_PROXIES', $btTpEmpty ? 'empty' : 'set', ''];
         }
     }
+    // Every plugin this tab names links to its Plugins Library page (a new window, so the admin stays open).
+    // On screen it reads "Plugins Library" beside the result; its full name says which plugin and that
+    // it opens a new window.
+    $btLib = static function ($name, $slug) use ($btH) {
+        return '<a class="bt-lib" href="https://www.zen-cart.com/plugins/' . $slug . '" target="_blank" rel="noopener noreferrer" aria-label="'
+            . $btH(sprintf(BT_LIBRARY_LINK, $name) . ' ' . BT_NEW_WINDOW) . '">' . BT_LIBRARY_TEXT . '</a>';
+    };
+    // The other plugins' rows are kept apart and listed last, together, at the foot of the second column.
+    $btPlugins = [];
     $btAbuse = $btPluginRow('AbuseIPDB');
     if ($btAbuse === null || $btAbuse['status'] !== 1) {
-        $btRows[] = ['AbuseIPDB Plugin', 'not installed', 'Recommended alongside Bot Triage (Zen Cart 2.2.2 and later): reputation and country blocking.'];
+        $btPlugins[] = ['AbuseIPDB Plugin', 'not installed', 'Recommended alongside Bot Triage (Zen Cart 2.2.2 and later): reputation and country blocking.', $btLib('AbuseIPDB', 'abuseipdb-vb2371')];
     } else {
         $btDefer = BotTriage::on('ABUSEIPDB_EXTERNAL_TRIAGE_DEFER');
         $btOwner = class_exists('AbuseIpdbDeferralHelper', false) && defined('AbuseIpdbDeferralHelper::OWNER') ? AbuseIpdbDeferralHelper::OWNER : '';
-        $btRows[] = ['AbuseIPDB Plugin', $btH($btAbuse['version']) . ', key ' . (BotTriage::abuseIpdbKey() !== '' ? 'set' : '<span class="bt-warn">not set</span>'), ''];
-        $btRows[] = ['AbuseIPDB "Defer to External Triage"', $btDefer ? '<span class="bt-ok">on</span>' : '<span class="bt-warn">off</span>',
+        $btPlugins[] = ['AbuseIPDB Plugin', $btH($btAbuse['version']) . ', key ' . (BotTriage::abuseIpdbKey() !== '' ? 'set' : '<span class="bt-warn">not set</span>'), '', $btLib('AbuseIPDB', 'abuseipdb-vb2371')];
+        $btPlugins[] = ['AbuseIPDB "Defer to External Triage"', $btDefer ? '<span class="bt-ok">on</span>' : '<span class="bt-warn">off</span>',
             ($btOwner !== 'BotTriage' ? '<span class="bt-warn">Another plugin provides the companion class, so Bot Triage stands back.</span> ' : '') . ($btDefer ? '' : 'Turn it on (Configuration, AbuseIPDB) so AbuseIPDB skips lookups for visitors Bot Triage has already handled.')];
     }
-    $btRows[] = ['Cloudflare Turnstile Keys', BotTriage::turnstileKeys() !== [] ? '<span class="bt-ok">set</span>' : 'not set',
-        BotTriage::turnstileKeys() !== [] ? '' : 'Without the free Cloudflare Turnstile plugin and its keys, a crossed limit is refused instead of sent to the human check.'];
+    $btPlugins[] = ['Cloudflare Turnstile Keys', BotTriage::turnstileKeys() !== [] ? '<span class="bt-ok">set</span>' : 'not set',
+        BotTriage::turnstileKeys() !== [] ? '' : 'Without the free Cloudflare Turnstile plugin and its keys, a crossed limit is refused instead of sent to the human check.', $btLib('Cloudflare Turnstile', 'cloudflare-turnstile')];
     $btFraud = $btPluginRow('FraudScreen');
-    $btRows[] = ['Fraud Screen Plugin', ($btFraud !== null && $btFraud['status'] === 1) ? 'installed' : 'not installed', 'Card testing at checkout is Fraud Screen\'s job, not Bot Triage\'s.'];
+    $btPlugins[] = ['Fraud Screen Plugin', ($btFraud !== null && $btFraud['status'] === 1) ? 'installed' : 'not installed', 'Card testing at checkout is Fraud Screen\'s job, not Bot Triage\'s.', $btLib('Fraud Screen', 'fraud-screen')];
+    // Access Blocker is found by its Plugin Manager entry or, for a copy installed before it was an
+    // encapsulated plugin, by its own settings.
     $btAccess = $btPluginRow('AccessBlocker');
-    if ($btAccess !== null && $btAccess['status'] === 1) {
-        $btRows[] = ['Access Blocker Plugin', 'installed', 'It can also refuse countries and networks by name; Bot Triage doesn\'t read its API key. Bot Triage\'s own Blocked Countries and Blocked Networks (Lists tab) need no key.'];
-    }
+    $btAccessOn = ($btAccess !== null && $btAccess['status'] === 1) || defined('ACCESSBLOCK_VERSION');
+    $btAccessVersion = $btAccess !== null && $btAccess['status'] === 1 ? $btAccess['version'] : (defined('ACCESSBLOCK_VERSION') ? (string)ACCESSBLOCK_VERSION : '');
+    $btPlugins[] = ['Access Blocker Plugin',
+        $btAccessOn ? $btH(trim('installed ' . $btAccessVersion)) . (defined('ACCESSBLOCK_ENABLED') ? ', ' . (ACCESSBLOCK_ENABLED === 'true' ? 'enabled' : 'disabled') : '') : 'not installed',
+        'Not needed for country or network blocking: Bot Triage\'s Lists tab does that, with no key.',
+        $btLib('Access Blocker', 'access-blocker-a-pseudo-recaptcha-vb2237')];
     foreach (['country' => 'Blocked Countries', 'network' => 'Blocked Networks'] as $btKind => $btLabel) {
         $btCodes = BotTriage::blockCodes($btKind);
         if ($btCodes === []) {
@@ -364,11 +393,16 @@ if ($btTab === 'status') {
     $btDc = BotTriage::data('datacenters');
     $btRows[] = ['Shipped Lists', $btCrawlers . ' search-engine ranges, ' . (count($btDc['v4'] ?? []) + count($btDc['v6'] ?? [])) . ' hosting-network ranges',
         ($btCrawlers === 0 ? '<span class="bt-warn">The search-engine list is empty, so no crawler is exempt.</span>' : '')];
-    echo $btTableOpen(BT_TAB_STATUS) . $btCols([[BT_COL_CHECK], [BT_COL_RESULT], [BT_COL_ADVICE]]) . '<tbody>';
+    $btRows = array_merge($btRows, $btPlugins);
+    // A two-column list (one column on a narrow screen), so the whole status fits on one screen:
+    // each check, its result with the plugin's Plugins Library link beside it, then what to do.
+    echo '<dl class="bt-status">';
     foreach ($btRows as $btR) {
-        echo '<tr><th scope="row" style="width:28%">' . $btH($btR[0]) . '</th><td style="width:22%">' . $btR[1] . '</td><td>' . $btR[2] . '</td></tr>';
+        echo '<div class="bt-status-item"><dt>' . $btH($btR[0]) . '</dt><dd><span class="bt-status-result">' . $btR[1]
+            . (isset($btR[3]) ? ' <span aria-hidden="true">&middot;</span> ' . $btR[3] : '') . '</span>'
+            . ($btR[2] !== '' ? '<span class="bt-status-note">' . $btR[2] . '</span>' : '') . '</dd></div>';
     }
-    echo '</tbody></table></div>';
+    echo '</dl>';
 }
 
 // ---------------------------------------------------------------- Activity
@@ -545,8 +579,9 @@ if ($btTab === 'suspects') {
             $btWhy[] = (int)$btRow['burst'] . ' signups from its network in 24 hours';
         }
         $btSel = 'bt-cid-' . (int)$btRow['customers_id'];
-        echo '<tr><td><input type="checkbox" name="cid[]" id="' . $btSel . '" value="' . (int)$btRow['customers_id'] . '">'
-            . '<label for="' . $btSel . '" class="bt-sr">' . $btH(sprintf(BT_SELECT_ACCOUNT, (int)$btRow['customers_id'], trim($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']))) . '</label></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
+        // The label wraps the box, so the whole 44 x 44 area ticks it; its words are for screen readers.
+        echo '<tr><td><label for="' . $btSel . '" class="bt-hit"><input type="checkbox" name="cid[]" id="' . $btSel . '" value="' . (int)$btRow['customers_id'] . '">'
+            . '<span class="bt-sr">' . $btH(sprintf(BT_SELECT_ACCOUNT, (int)$btRow['customers_id'], trim($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']))) . '</span></label></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
             . $btH($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']) . '</td><td>' . $btH($btRow['customers_email_address']) . '</td><td>'
             . $btH($btRow['created']) . '</td><td>' . (int)$btRow['logons'] . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH(implode('; ', $btWhy)) . '</td></tr>';
     }

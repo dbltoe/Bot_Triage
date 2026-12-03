@@ -55,9 +55,7 @@ return [
 
     // Read out by screen readers, not shown.
     'BT_TABS_LABEL' => 'Bot Triage Sections',
-    'BT_COL_CHECK' => 'Check',
-    'BT_COL_RESULT' => 'Result',
-    'BT_COL_ADVICE' => 'What to Do',
+    'BT_NEW_WINDOW' => '(opens in a new window)',
     'BT_COL_ACTION' => 'Action',
     'BT_COL_SELECT' => 'Select',
     'BT_FOR' => 'for %s',
@@ -65,4 +63,8 @@ return [
     'BT_EDIT_CUSTOMER' => 'Edit customer',
     'BT_HTACCESS_NEW' => '.htaccess lines, Apache 2.4 form',
     'BT_HTACCESS_OLD' => '.htaccess lines, older form',
+
+    // Status tab: the link to each plugin's Plugins Library page.
+    'BT_LIBRARY_TEXT' => 'Plugins Library',
+    'BT_LIBRARY_LINK' => '%s in the Plugins Library',
 ];
