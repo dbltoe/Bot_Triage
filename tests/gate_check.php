@@ -4,7 +4,7 @@
  * what it decides from the counts it reads back.
  *
  * Run with: watch (default) | enforce-ajax-minute | enforce-page | enforce-banned | enforce-country
- *           | country-watch | country-signups
+ *           | country-watch | country-signups | enforce-broken | admin-query
  *
  * In watch mode the gate never stops the request, so every scenario runs in this process. In
  * enforce mode a refusal ends the request with exit, so each enforce scenario runs in a child
@@ -14,8 +14,15 @@
 require __DIR__ . '/_bootstrap.php';
 
 $mode = $argv[1] ?? 'watch';
-define('IS_ADMIN_FLAG', false);
+define('IS_ADMIN_FLAG', $mode === 'admin-query');
 define('DB_PREFIX', 'zen_');
+// A logs folder of this process's own, for the note a failed storefront query leaves.
+define('DIR_FS_LOGS', sys_get_temp_dir() . '/bt_gate_logs_' . getmypid());
+@mkdir(DIR_FS_LOGS);
+register_shutdown_function(static function () {
+    @unlink(DIR_FS_LOGS . '/bot_triage_storage_error.log');
+    @rmdir(DIR_FS_LOGS);
+});
 define('BOT_TRIAGE_STATUS', 'true');
 define('BOT_TRIAGE_MODE', in_array($mode, ['watch', 'country-watch', 'country-signups'], true) ? 'watch' : 'enforce');
 define('BOT_TRIAGE_ON_LIMIT', 'refuse');
@@ -33,11 +40,16 @@ const VISITOR = '203.0.113.5';
  * One request through the gate. $counts is the counter row the database "reads back" after the
  * write; $expires a ban's expiry (0 = none); $block the blocked-ranges row the lookup finds ([] =
  * none); $seenThisHour whether this address was already recorded for that block in the last hour.
+ * $failures makes statements fail as core's would (substring => [errno, message]).
  * Returns the fake database.
  */
-function bt_gate($ip, $ajax, array $counts = [], $expires = 0, array $block = [], $seenThisHour = false)
+function bt_gate($ip, $ajax, array $counts = [], $expires = 0, array $block = [], $seenThisHour = false, array $failures = [])
 {
     $db = new BtDb();
+    $db->failures = $failures;
+    if (class_exists('BotTriage', false) && property_exists('BotTriage', 'storageFailed')) {
+        BotTriage::$storageFailed = false;   // one request per process in a real store
+    }
     if ($block !== []) {
         $db->answers['FROM zen_bot_triage_block_ranges'] = [$block];
     }
@@ -119,7 +131,37 @@ if ($mode === 'watch') {
     section('blocked countries and networks, none listed (the install default)');
     check('no lookup is made at all, so an empty list costs nothing', bt_gate(VISITOR, false)->matching('block_ranges') === []);
 
-    foreach (['enforce-ajax-minute', 'enforce-page', 'enforce-banned', 'enforce-country', 'country-watch', 'country-signups'] as $child) {
+    // Scott's store, 2026-12-03: a counters table made before am_count existed, with newer files
+    // copied over it, stopped every storefront page with core's "An Error occurred".
+    section('a damaged table never takes the store down');
+    $warnings = [];
+    set_error_handler(static function ($no, $str) use (&$warnings) {
+        $warnings[] = $str;
+        return true;
+    }, E_USER_WARNING);
+    $note = DIR_FS_LOGS . '/bot_triage_storage_error.log';
+    $outdated = ['INSERT INTO zen_bot_triage_counters' => [1054, "Unknown column 'am_start' in 'INSERT INTO'"]];
+    $db = bt_gate(VISITOR, false, ['b_count' => 999, 'm_count' => 999], 0, [], false, $outdated);
+    check('the failed counter write would not have stopped the page (core\'s stop-on-error was off for it)', $db->died === false);
+    check('stop-on-error is back on afterwards, and core\'s last error is left as it was', $db->dieOnErrors === true && $db->error_number === 0 && $db->error_text === '');
+    check('the visitor is let through: nothing is read, recorded or banned after the failed write', count($db->log) === 1 && bt_events($db) === []);
+    $noted = is_file($note) ? (string)file_get_contents($note) : '';
+    check('the failure is noted in the logs folder for the Status tab', strpos($noted, "MySQL error 1054: Unknown column 'am_start'") !== false && strpos($noted, 'INSERT INTO zen_bot_triage_counters') !== false);
+    check('and raised once as a warning, which Zen Cart writes to a myDEBUG log', count($warnings) === 1 && strpos($warnings[0], 'Bot Triage: a storefront query failed') === 0);
+    file_put_contents($note, 'marker');
+    bt_gate(VISITOR, false, [], 0, [], false, $outdated);
+    check('another failure within 10 minutes neither rewrites the note nor warns again', file_get_contents($note) === 'marker' && count($warnings) === 1);
+    touch($note, time() - 660);
+    clearstatcache();
+    bt_gate(VISITOR, false, [], 0, [], false, $outdated);
+    check('after 10 minutes it is noted and warned again', strpos((string)file_get_contents($note), 'MySQL error 1054') !== false && count($warnings) === 2);
+    $db = bt_gate(VISITOR, false, ['b_count' => 999, 'm_count' => 999], 0, [], false, ['LEFT JOIN zen_bot_triage_bans' => [1146, "Table 'store.zen_bot_triage_bans' doesn't exist"]]);
+    check('a failed read (the bans table missing) also lets the visitor through, unrecorded', $db->died === false && bt_events($db) === []);
+    $db = bt_gate(VISITOR, false, ['b_count' => 21, 'm_count' => 21], 0, [], false, ['INSERT INTO zen_bot_triage_events' => [1146, "Table 'store.zen_bot_triage_events' doesn't exist"]]);
+    check('a failed log write is harmless too', $db->died === false && count($db->matching('INSERT INTO zen_bot_triage_events')) === 1);
+    restore_error_handler();
+
+    foreach (['enforce-ajax-minute', 'enforce-page', 'enforce-banned', 'enforce-country', 'country-watch', 'country-signups', 'enforce-broken', 'admin-query'] as $child) {
         bt_run_self(__FILE__, $child);
     }
 } elseif ($mode === 'country-watch') {
@@ -153,6 +195,26 @@ if ($mode === 'watch') {
     section('a blocked country for signups only');
     $db = bt_gate(VISITOR, false, [], 0, bt_ph_row());
     check('the gate never looks it up: browsing and guest checkout are untouched', $db->matching('block_ranges') === [] && bt_events($db) === [] && bt_counter_write($db) !== '');
+} elseif ($mode === 'enforce-broken') {
+    section('enforce mode with an outdated counters table');
+    set_error_handler(static function () {
+        return true;
+    }, E_USER_WARNING);
+    ob_start();
+    $db = bt_gate(VISITOR, false, ['b_count' => 999, 'm_count' => 999], time() + 600, [], false, ['INSERT INTO zen_bot_triage_counters' => [1054, "Unknown column 'am_start' in 'INSERT INTO'"]]);
+    $out = ob_get_clean();
+    check('the request goes on to the store: no refusal page, nothing printed', $out === '');
+    check('and core would not have stopped it either', $db->died === false && $db->dieOnErrors === true);
+} elseif ($mode === 'admin-query') {
+    section('in the admin, a failed query behaves as core always has');
+    require_once bt_plugin_dir() . '/shared/BotTriage.php';
+    BotTriage::defineTables();
+    $db = new BtDb();
+    $db->failures = ['zen_bot_triage_counters' => [1054, "Unknown column 'am_count' in 'field list'"]];
+    $GLOBALS['db'] = $db;
+    BotTriage::q("SELECT am_count FROM " . TABLE_BOT_TRIAGE_COUNTERS);
+    check('stop-on-error stays on, so the admin sees the error', $db->died === true && $db->error_number === 1054);
+    check('and the storefront note is not written', !is_file(DIR_FS_LOGS . '/bot_triage_storage_error.log') && BotTriage::$storageFailed === false);
 } else {
     // Enforce: the gate exits on a refusal; report what it wrote as the request ends.
     register_shutdown_function(static function () use ($mode) {

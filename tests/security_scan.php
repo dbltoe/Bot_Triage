@@ -185,7 +185,17 @@ check('it echoes only the escape-first render', substr_count($readme, 'echo ') =
 bt_report('no other file echoes a variable straight out', bt_scan($notReadme, '~\becho\s+\$[a-z_]~i'));
 bt_report('no other file reads local files by a computed path', bt_scan($notReadme, '~\b(file_get_contents|readfile|fopen)\s*\(~i', [
     '~^admin/bot_triage\.php:\s*\$btFh = fopen\(\$btFile, \'w\'\);~',
+    // the storefront's failed-query note: a fixed name in the logs folder (checked below)
+    '~^admin/bot_triage\.php:\s*\$btNote = \(\$btNoteFile !== \'\' && is_file\(\$btNoteFile\) .*\? trim\(\(string\)file_get_contents\(\$btNoteFile\)\) : \'\';$~',
 ]));
+check('the failed-query note is a fixed name in the logs folder, and the only file the storefront writes',
+    strpos($core, "const STORAGE_NOTE = 'bot_triage_storage_error.log';") !== false
+    && strpos($core, "\$dir = defined('DIR_FS_LOGS') ? rtrim((string)DIR_FS_LOGS, '/\\\\') : '';") !== false
+    && strpos($core, "return (\$dir !== '' && is_dir(\$dir)) ? \$dir . '/' . self::STORAGE_NOTE : '';") !== false
+    && bt_scan($code, '~\b(file_put_contents|fwrite|touch|rename|unlink|copy)\s*\(~i', [
+        '~^shared/BotTriage\.php:\s*@file_put_contents\(\$file, \$note \. "\\\\n", LOCK_EX\);$~',
+        '~^admin/bot_triage\.php:~',   // the admin's Suspect Accounts export, checked above
+    ]) === []);
 
 section('direct-access guards');
 $noGuard = [];

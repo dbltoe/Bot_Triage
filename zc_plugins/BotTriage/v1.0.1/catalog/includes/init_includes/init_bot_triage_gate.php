@@ -12,6 +12,9 @@
  *   7. the rate limits: one write and one read on the counter table (spike S3), then
  *      an active ban, or a limit crossed, means refused or sent to the Turnstile check
  *
+ * If one of Bot Triage's own tables fails, the visitor is let through: a firewall that breaks
+ * never takes the store down with it (BotTriage::q()).
+ *
  * Watch mode (the install default) records what would have been refused and lets everything
  * through. ajax.php never counts toward the page limits; it has its own two, per 10 seconds (spike
  * S8) and per minute (so a bot can't keep a steady pace just under the 10-second limit).
@@ -173,6 +176,11 @@ BotTriage::defineTables();
          VALUES ('$k', " . substr($insert, 1) . "
          ON DUPLICATE KEY UPDATE $update"
     );
+    if (BotTriage::$storageFailed) {
+        // The counters can't be written (a damaged or outdated table): let the visitor through
+        // rather than take the store down. BotTriage::q() noted it for the Status tab.
+        return;
+    }
     $row = BotTriage::q(
         "SELECT c.b_count, c.m_count, c.a_count, c.am_count, b.expires
            FROM " . TABLE_BOT_TRIAGE_COUNTERS . " c

@@ -297,6 +297,26 @@ if ($btTab === 'status') {
     $btRows[] = ['Web Server', $btH($_SERVER['SERVER_SOFTWARE'] ?? 'unknown'), ''];
     $btEngine = $db->Execute("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $db->prepare_input(TABLE_BOT_TRIAGE_COUNTERS) . "' LIMIT 1");
     $btRows[] = ['Counter Table', $btEngine->EOF ? '?' : $btH($btEngine->fields['ENGINE']), ''];
+    // The storefront's own tables. They fall behind the files when a newer copy is uploaded over an
+    // install of the same version (Plugin Manager then never runs the upgrade), and the storefront
+    // notes any query of its that failed (BotTriage::q()), rewriting the note every 10 minutes
+    // while it lasts.
+    $btColumns = $db->Execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" . $db->prepare_input(TABLE_BOT_TRIAGE_COUNTERS) . "'");
+    $btHave = [];
+    foreach ($btColumns as $btColumn) {
+        $btHave[] = strtolower((string)($btColumn['COLUMN_NAME'] ?? ''));
+    }
+    $btMissingColumns = array_diff(['k', 'b_start', 'b_count', 'm_start', 'm_count', 'a_start', 'a_count', 'am_start', 'am_count'], $btHave);
+    $btNoteFile = BotTriage::storageNoteFile();
+    $btNote = ($btNoteFile !== '' && is_file($btNoteFile) && (int)filemtime($btNoteFile) > time() - 86400) ? trim((string)file_get_contents($btNoteFile)) : '';
+    $btReinstall = 'In Modules, Plugin Manager, Uninstall Bot Triage and Install it again (uninstalling also removes its settings and records).';
+    if ($btMissingColumns !== []) {
+        $btRows[] = ['Storage Tables', '<span class="bt-warn">out of date</span>', 'Bot Triage\'s tables are older than its files, which happens when a newer copy is uploaded over an install of the same version. The storefront lets every visitor through unchecked until this is fixed. ' . $btReinstall];
+    } elseif ($btNote !== '') {
+        $btRows[] = ['Storage Tables', '<span class="bt-warn">a query failed</span>', 'In the last 24 hours a storefront query of Bot Triage\'s failed, and visitors were let through unchecked while it lasted. The latest: <code>' . $btH($btNote) . '</code> If it names a missing table or column: ' . $btReinstall];
+    } else {
+        $btRows[] = ['Storage Tables', '<span class="bt-ok">working</span>', ''];
+    }
     $btCrawlers = 0;
     foreach (BotTriage::data('crawlers') as $btList) {
         $btCrawlers += is_array($btList) ? count($btList) : 0;

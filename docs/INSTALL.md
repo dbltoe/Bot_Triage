@@ -8,7 +8,7 @@
 
 ## Install
 
-1. Upload `zc_plugins/BotTriage/v1.0.0/` to your store's `zc_plugins/BotTriage/v1.0.0/`.
+1. Upload `zc_plugins/BotTriage/v1.0.1/` to your store's `zc_plugins/BotTriage/v1.0.1/`.
 2. Admin > Modules > Plugin Manager > Bot Triage > **Install**.
 3. Open **Configuration > Bot Triage** (the **Settings** button in the plugin's Plugin Manager panel goes there too) and check two things:
    - **Proxy in Front of This Store.** If your store runs through Cloudflare, set it to cloudflare. If it's behind another proxy or load balancer, set it to custom and list that proxy's addresses under **Custom Proxy Addresses**. If you're not sure, open Tools > Bot Triage first: the Status tab shows your address as Bot Triage sees it. If that isn't your own address, there's a proxy in front of the store.
@@ -44,7 +44,9 @@ That example is shortened; use Cloudflare's full list. The Status tab warns you 
 
 ## Upgrading
 
-Version 1.0.0 is the first release. Later versions upgrade in Plugin Manager: upload the new version folder beside the old one and click **Upgrade**. Your settings, lists and records are kept.
+Upgrade in Plugin Manager: upload the new version folder beside the old one and click **Upgrade**. Your settings, lists and records are kept.
+
+Don't copy a newer version's files over the old version's folder. Plugin Manager then never runs the upgrade, and Bot Triage's tables can fall behind its files. If that happens, Bot Triage lets visitors through unchecked rather than stop your store, and the Status tab's **Storage Tables** line says what to do.
 
 ## Uninstall
 

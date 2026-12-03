@@ -1,6 +1,6 @@
 # Bot Triage
 
-Version 1.0.0 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.0.1 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
@@ -23,6 +23,7 @@ Bot Triage stops fake-cart and flood bots before they cost your store anything. 
 - It never blocks a country or network you haven't listed.
 - It doesn't check card payments. Card testing at checkout is Fraud Screen's job.
 - It never edits .htaccess, configure.php or any other file outside its own folder.
+- It never takes your store down because of a problem of its own. If one of its tables fails, visitors are let through unchecked and the Status tab says so.
 
 ## Installing
 
@@ -72,7 +73,7 @@ All settings are under Configuration > Bot Triage.
 
 Tools > Bot Triage has six tabs:
 
-- **Status:** what's set up and what's missing, including your address as Bot Triage sees it, Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox and the shipped lists.
+- **Status:** what's set up and what's missing, including your address as Bot Triage sees it, Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox, the shipped lists, and whether Bot Triage's own tables are working.
 - **Activity:** counts for the last 24 hours and the latest 200 refusals and would-refusals.
 - **Bans:** current bans, each with a Lift Ban button.
 - **Lists:** the whitelist and block list, plus the .htaccess lines for the block list. Below them, the blocked countries and networks, each with its name, how many address ranges it has and when they were downloaded, and a Refresh button.
@@ -91,7 +92,7 @@ Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy
 
 ## Upgrading and Uninstalling
 
-Upgrade in Plugin Manager; your settings are kept. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed.
+Upload the new version folder beside the old one and click Upgrade in Plugin Manager; your settings are kept. Don't copy newer files over the old version's folder: Plugin Manager then never runs the upgrade. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed.
 
 ## Support
 
@@ -108,7 +109,7 @@ This plugin is free. If it has saved you time or money, a donation is always wel
 
 ## Changelog
 
-See `CHANGELOG.md`. Version 1.0.0 is the first release.
+See `CHANGELOG.md`.
 
 ## Credits
 

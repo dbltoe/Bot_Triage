@@ -13,7 +13,12 @@ define('BOT_TRIAGE_PROXY_MODE', 'custom');
 define('BOT_TRIAGE_PROXY_CUSTOM', "10.0.0.0/8\n 2400:cb00::/32 , not-an-ip");
 define('BOT_TRIAGE_WHITELIST', '203.0.113.0/24, 2001:db8::1');
 define('BOT_TRIAGE_SECRET', 'test-secret-123');
-require __DIR__ . '/../zc_plugins/BotTriage/v1.0.0/shared/BotTriage.php';
+// The newest version folder, as _bootstrap.php's bt_plugin_dir() picks it.
+$btCores = glob(__DIR__ . '/../zc_plugins/BotTriage/v*/shared/BotTriage.php');
+usort($btCores, static function ($a, $b) {
+    return version_compare(basename(dirname($a, 2)), basename(dirname($b, 2)));
+});
+require end($btCores);
 
 $pass = 0;
 $fail = 0;

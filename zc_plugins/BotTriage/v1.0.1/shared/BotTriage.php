@@ -22,13 +22,19 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.0.0';
+        const VERSION = '1.0.1';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
 
         /** Row id of this request's signup attempt, filled in when the account is created. */
         public static $signupRowId = 0;
+
+        /** Set when one of Bot Triage's storefront queries failed this request; see q(). */
+        public static $storageFailed = false;
+
+        /** The file in the logs folder where the storefront notes its last failed query. */
+        const STORAGE_NOTE = 'bot_triage_storage_error.log';
 
         /** @var array<string,array> */
         private static $dataCache = [];
@@ -633,10 +639,66 @@ if (!class_exists('BotTriage', false)) {
             return $GLOBALS['db'];
         }
 
-        /** Always fresh: the storefront's QueryCache would otherwise replay a stale SELECT. */
+        /**
+         * Always fresh: the storefront's QueryCache would otherwise replay a stale SELECT.
+         *
+         * On the storefront a failed query never takes the store down. Core's queryFactory answers
+         * any SQL error with "An Error occurred" and die(), so a damaged or outdated Bot Triage
+         * table would stop every page (a counters table older than its am_count column did exactly
+         * that). For Bot Triage's own queries that's switched off: a failed query returns an empty
+         * result, the visitor goes on to the store, and the error is noted for the Status tab. In
+         * the admin, errors behave as they always have.
+         */
         public static function q(string $sql)
         {
-            return self::db()->Execute($sql, null, false, 0, true);
+            $db = self::db();
+            if (IS_ADMIN_FLAG === true) {
+                return $db->Execute($sql, null, false, 0, true);
+            }
+            $die = $db->dieOnErrors;
+            $number = $db->error_number;
+            $text = $db->error_text;
+            $db->dieOnErrors = false;
+            $db->error_number = 0;
+            try {
+                $result = $db->Execute($sql, null, false, 0, true);
+            } finally {
+                $db->dieOnErrors = $die;
+            }
+            if ((int)$db->error_number !== 0) {
+                self::storageFailed((int)$db->error_number, (string)$db->error_text, $sql);
+            }
+            $db->error_number = $number;
+            $db->error_text = $text;
+            return $result;
+        }
+
+        /**
+         * A storefront query failed: remember it for this request (the gate then lets the visitor
+         * through), and note it in the logs folder at most once every 10 minutes, as one small file
+         * that's overwritten, never appended. The Status tab shows it.
+         */
+        private static function storageFailed(int $number, string $text, string $sql): void
+        {
+            self::$storageFailed = true;
+            $file = self::storageNoteFile();
+            if ($file === '') {
+                return;
+            }
+            $written = @filemtime($file);
+            if ($written !== false && $written > time() - 600) {
+                return;
+            }
+            $note = date('Y-m-d H:i:s') . ' MySQL error ' . $number . ': ' . $text . ' :: ' . self::truncate((string)preg_replace('/\s+/', ' ', $sql), 300);
+            @file_put_contents($file, $note . "\n", LOCK_EX);
+            trigger_error('Bot Triage: a storefront query failed, so visitors are let through until its tables are repaired (Tools, Bot Triage, Status). ' . $note, E_USER_WARNING);
+        }
+
+        /** The storefront's note of its last failed query, in the logs folder; '' when there's no logs folder. */
+        public static function storageNoteFile(): string
+        {
+            $dir = defined('DIR_FS_LOGS') ? rtrim((string)DIR_FS_LOGS, '/\\') : '';
+            return ($dir !== '' && is_dir($dir)) ? $dir . '/' . self::STORAGE_NOTE : '';
         }
 
         public static function esc(string $value): string
@@ -830,7 +892,9 @@ if (!class_exists('BotTriage', false)) {
                 "SELECT COUNT(*) AS n FROM " . TABLE_BOT_TRIAGE_EVENTS . "
                   WHERE event = 'reported' AND created_at > DATE_SUB(NOW(), INTERVAL 1 DAY)"
             );
-            if ((int)$today->fields['n'] >= self::num('BOT_TRIAGE_ABUSEIPDB_REPORT_CAP', 100, 1)) {
+            // With its tables failing, Bot Triage can't tell whether it already reported this address
+            // or how many it reported today, so it doesn't report.
+            if (self::$storageFailed || (int)($today->fields['n'] ?? 0) >= self::num('BOT_TRIAGE_ABUSEIPDB_REPORT_CAP', 100, 1)) {
                 return;
             }
             // Category 19 = Bad Web Bot.

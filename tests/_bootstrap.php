@@ -146,11 +146,29 @@ class BtDb
     /** substring => rows (a list of assoc arrays); the first matching needle answers */
     public $answers = [];
     public $lastId = 0;
+    /** core's queryFactory: connect() leaves dieOnErrors on, and set_error() records the error */
+    public $dieOnErrors = true;
+    public $error_number = 0;
+    public $error_text = '';
+    /** substring => [errno, message]: a statement matching one fails the way core's does */
+    public $failures = [];
+    /** set when a statement failed while dieOnErrors was on: core would have stopped the page */
+    public $died = false;
 
     public function Execute($sql, $limit = null, $cache = false, $cachetime = 0, $remove = false)
     {
         $sql = preg_replace('/\s+/', ' ', trim($sql));
         $this->log[] = $sql;
+        foreach ($this->failures as $needle => $error) {
+            if (stripos($sql, $needle) !== false) {
+                $this->error_number = $error[0];
+                $this->error_text = $error[1];
+                if ($this->dieOnErrors) {
+                    $this->died = true;
+                }
+                return new BtResult([]);
+            }
+        }
         if (stripos($sql, 'INSERT') === 0) {
             $this->lastId++;
         }
