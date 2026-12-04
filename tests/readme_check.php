@@ -32,7 +32,7 @@ check('LF line endings, no tabs', strpos($readme, "\r") === false && strpos($rea
 $missing = array_values(array_filter($titles, static function ($t) use ($readme) {
     return $t !== 'Human Check Key' && strpos($readme, '| ' . $t . ' |') === false;
 }));
-check('the settings table names every setting the installer makes (the key aside)' . ($missing ? ': ' . implode(', ', $missing) : ''), count($titles) === 28 && $missing === []);
+check('the settings table names every setting the installer makes (the key aside)' . ($missing ? ': ' . implode(', ', $missing) : ''), count($titles) === 29 && $missing === []);
 
 section('only the Markdown the admin page renders');
 check('no raw HTML', preg_match('~<(?!/?RequireAll>)/?[a-z][^>\n]*>~i', preg_replace('~`[^`\n]*`~', '', $readme)) === 0);
@@ -71,7 +71,7 @@ eval(substr($page, $a, $b - $a));
 $html = btr_markdown_html($readme);
 check('the guide renders with every heading', substr_count($html, '<h1>') === 1 && substr_count($html, '<h2>') === preg_match_all('~^## ~m', $readme));
 check('the settings render as a table, every row with three cells', substr_count($html, '<table>') === 1 && strpos($html, '<td>Enable Bot Triage?</td>') !== false
-    && preg_match_all('~<tr>~', $html) === preg_match_all('~<tr>(<t([hd])(?: scope="col")?>.*?</t\2>){3}</tr>~', $html) && preg_match_all('~<tr>~', $html) === 28);
+    && preg_match_all('~<tr>~', $html) === preg_match_all('~<tr>(<t([hd])(?: scope="col")?>.*?</t\2>){3}</tr>~', $html) && preg_match_all('~<tr>~', $html) === 29);
 check('the lists render', substr_count($html, '<ol>') === 1 && substr_count($html, '<ul>') >= 4);
 check('no Markdown left unrendered', strpos($html, '**') === false && strpos($html, '`') === false);
 check('nothing in the render but the tags the renderer makes', preg_match('~<(?!/?(h[1-3]|p|ul|ol|li|blockquote|pre|code|table|thead|tbody|tr|th|td|strong|em|a|div|span)[ >])~', $html) === 0);
@@ -139,7 +139,7 @@ preg_match_all("~'(BOT_TRIAGE_[A-Z_]+)' =>~", (string)file_get_contents($PLUGIN 
 $undoc = array_values(array_filter($lm[1], static function ($k) use ($texts) {
     return strpos($texts['docs/CUSTOMIZING.md'], '| ' . $k . ' |') === false;
 }));
-check('CUSTOMIZING.md lists every visitor-facing constant' . ($undoc ? ': ' . implode(', ', $undoc) : ''), count($lm[1]) === 11 && $undoc === []);
+check('CUSTOMIZING.md lists every visitor-facing constant' . ($undoc ? ': ' . implode(', ', $undoc) : ''), count($lm[1]) === 12 && $undoc === []);
 
 section('American English, plain register');
 foreach (bt_shipped_php() as $rel => $text) {

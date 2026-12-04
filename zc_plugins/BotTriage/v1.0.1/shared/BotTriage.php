@@ -36,6 +36,9 @@ if (!class_exists('BotTriage', false)) {
         /** The file in the logs folder where the storefront notes its last failed query. */
         const STORAGE_NOTE = 'bot_triage_storage_error.log';
 
+        /** Session key: when this visitor was last shown the create-account form (a GET). */
+        const FORM_SHOWN_KEY = 'bot_triage_form_shown';
+
         /** @var array<string,array> */
         private static $dataCache = [];
 

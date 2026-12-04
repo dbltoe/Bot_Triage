@@ -19,6 +19,7 @@ define('BOT_TRIAGE_MODE', $mode === 'watch' ? 'watch' : 'enforce');
 define('BOT_TRIAGE_SIGNUP_NETWORK', $mode === 'relaxed' ? 'off' : 'refuse');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_IP', $mode === 'relaxed' ? '0' : '3');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', $mode === 'relaxed' ? '0' : '10');
+define('BOT_TRIAGE_SIGNUP_MIN_SECONDS', $mode === 'relaxed' ? '0' : '3');
 define('BOT_TRIAGE_WHITELIST', '20.0.0.99');
 // "blocked": a country and a network listed, for signups only (the default Applies To).
 define('BOT_TRIAGE_BLOCKED_COUNTRIES', $mode === 'blocked' ? 'PH' : '');
@@ -38,9 +39,11 @@ check(HOME . ' is not a hosting network and ' . HOSTING . ' is', !BotTriage::inD
 /**
  * One create-account attempt: the validation notifier with the form's $error, then (if the form
  * passed) Customer::create()'s notifier with the new id. Returns [error, db, messages].
+ * $formShownAgo: seconds since the form was shown in this session; null = never shown.
  */
-function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42, array $countryRow = [], array $networkRow = [])
+function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42, array $countryRow = [], array $networkRow = [], $formShownAgo = 60)
 {
+    $_SESSION = $formShownAgo === null ? [] : [BotTriage::FORM_SHOWN_KEY => time() - $formShownAgo];
     $db = new BtDb();
     if ($countryRow !== []) {
         $db->answers["FROM zen_bot_triage_block_ranges WHERE kind = 'country'"] = [$countryRow];
@@ -104,6 +107,40 @@ if ($mode === 'enforce') {
     [$error] = bt_signup(HOME, 0, 9);
     check('the 10th is allowed', $error === false);
 
+    section('the form must be shown first (zencart#8073)');
+    [$error, $db, $messages] = bt_signup(HOME, 0, 0, false, 42, [], [], null);
+    check('a form sent without being shown in this session is refused (form_not_shown)', $error === true && strpos(bt_attempt_row($db), "'refused', 'form_not_shown', ''") !== false);
+    check('with the "reload the page" message', $messages === [['class' => 'create_account', 'message' => $lang['BOT_TRIAGE_SIGNUP_RELOAD'], 'type' => 'error']]);
+    check('the caps are not counted once it is refused', $db->matching('SELECT SUM(ip =') === []);
+    [$error, $db] = bt_signup(HOME, 0, 0, false, 42, [], [], 1);
+    check('sent 1 second after it was shown: refused (form_too_fast)', $error === true && strpos(bt_attempt_row($db), "'refused', 'form_too_fast', ''") !== false);
+    [$error, $db] = bt_signup(HOME, 0, 0, false, 42, [], [], 3);
+    check('sent 3 seconds after: accepted', $error === false && strpos(bt_attempt_row($db), "'accepted'") !== false);
+    [$error] = bt_signup('20.0.0.99', 0, 0, false, 42, [], [], null);
+    check('a whitelisted address never needs the form shown', $error === false);
+
+    section('when the form counts as shown');
+    $GLOBALS['db'] = new BtDb();
+    base::$observers = [];
+    new zcObserverBotTriageSignup();
+    $notifier = new BtNotifier();
+    $_SESSION = [];
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $notifier->notify('NOTIFY_HEADER_START_CREATE_ACCOUNT');
+    check('a GET of the Create Account page notes the time', is_int($_SESSION[BotTriage::FORM_SHOWN_KEY] ?? null) && abs(time() - $_SESSION[BotTriage::FORM_SHOWN_KEY]) <= 1);
+    $_SESSION = [BotTriage::FORM_SHOWN_KEY => 1000];
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $notifier->notify('NOTIFY_HEADER_START_CREATE_ACCOUNT');
+    check('a POST (the form sent, or shown again after an error) keeps the first time', $_SESSION[BotTriage::FORM_SHOWN_KEY] === 1000);
+    $_SESSION = [];
+    $notifier->notify('NOTIFY_HEADER_START_CREATE_ACCOUNT');
+    check('and a POST never starts one, so posting straight in earns nothing', !isset($_SESSION[BotTriage::FORM_SHOWN_KEY]));
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $notifier->notify('NOTIFY_HEADER_START_LOGIN');
+    check('a GET of the Login page (which carries the same form) counts too', is_int($_SESSION[BotTriage::FORM_SHOWN_KEY] ?? null));
+    check('noting the time touches no table', $GLOBALS['db']->log === []);
+    unset($_SERVER['REQUEST_METHOD']);
+
     section('what it leaves alone');
     [$error, $db, $messages] = bt_signup(HOSTING, 0, 0, true);
     check('a form core already refused is neither judged nor recorded', $error === true && $db->log === [] && $messages === []);
@@ -155,11 +192,15 @@ if ($mode === 'enforce') {
     check('and the account is tied to its attempt', count($db->matching('UPDATE zen_bot_triage_signups SET customers_id = 42')) === 1);
     [$error, $db] = bt_signup(HOME, 3, 3);
     check('over a cap: goes through, recorded as would_refuse', $error === false && strpos(bt_attempt_row($db), "'would_refuse', 'per_address_cap'") !== false);
+    [$error, $db] = bt_signup(HOME, 0, 0, false, 42, [], [], null);
+    check('form not shown: goes through, recorded as would_refuse', $error === false && strpos(bt_attempt_row($db), "'would_refuse', 'form_not_shown'") !== false);
 } elseif ($mode === 'relaxed') {
     section('network check off, caps 0 (no limit)');
     [$error, $db] = bt_signup(HOSTING, 99, 99);
     check('a hosting-network signup far over any cap is accepted', $error === false && strpos(bt_attempt_row($db), "'accepted', '', ''") !== false);
     check('and still recorded, so the Signups tab shows it', count($db->matching('INSERT INTO zen_bot_triage_signups')) === 1);
+    [$error] = bt_signup(HOME, 0, 0, false, 42, [], [], null);
+    check('Signup Form Seconds 0: a form never shown is accepted', $error === false);
 } else {
     section('Bot Triage switched off');
     [$error, $db, $messages] = bt_signup(HOSTING, 99, 99);

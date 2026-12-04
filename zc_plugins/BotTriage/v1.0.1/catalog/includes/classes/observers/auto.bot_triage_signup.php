@@ -4,9 +4,14 @@
  * (auto.bot_triage_signup.php -> zcObserverBotTriageSignup); no auto_loader entry, which would load
  * it twice.
  *
+ *   NOTIFY_HEADER_START_CREATE_ACCOUNT, NOTIFY_HEADER_START_LOGIN   the pages that show the
+ *       create-account form (OPC's registration form is on the Create Account page): a GET notes
+ *       the time in the session, for the form-shown-first check.
  *   NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK          core's Create Account form and One Page
  *       Checkout's registration form (1.5.8 to 3.0.0; OPC 2.6.4 and 2.7.0, spike S9). Runs the
- *       owner's blocked countries and networks, the hosting-network check and the daily caps,
+ *       owner's blocked countries and networks, the form-shown-first check (the form must have
+ *       been shown in this session at least Signup Form Seconds earlier), the hosting-network
+ *       check and the daily caps,
  *       records the attempt, and refuses (enforce mode) by
  *       setting the form's own $error, so no account row is written and no welcome email goes out.
  *   NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD   core's Customer::create(), which both forms
@@ -31,6 +36,8 @@ class zcObserverBotTriageSignup extends base
     public function __construct()
     {
         $this->attach($this, [
+            'NOTIFY_HEADER_START_CREATE_ACCOUNT',
+            'NOTIFY_HEADER_START_LOGIN',
             'NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK',
             'NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD',
         ]);
@@ -41,12 +48,30 @@ class zcObserverBotTriageSignup extends base
         if (!BotTriage::enabled()) {
             return;
         }
+        if ($eventID === 'NOTIFY_HEADER_START_CREATE_ACCOUNT' || $eventID === 'NOTIFY_HEADER_START_LOGIN') {
+            $this->formShown();
+            return;
+        }
         BotTriage::defineTables();
         if ($eventID === 'NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK') {
             $this->checkSignup($p2);
         } elseif ($eventID === 'NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD') {
             $this->linkCustomer(is_array($p1) ? (int)($p1['customer_id'] ?? 0) : 0);
         }
+    }
+
+    /**
+     * The create-account form was shown: core's Create Account page (where One Page Checkout's
+     * registration form also lives) or the login page, which carries the same form on most
+     * templates. Only a GET counts: a POST that shows the form again after an error keeps the
+     * first time, so a script that posts straight in never earns one (zencart/zencart#8073).
+     */
+    protected function formShown()
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || !isset($_SESSION) || !is_array($_SESSION)) {
+            return;
+        }
+        $_SESSION[BotTriage::FORM_SHOWN_KEY] = time();
     }
 
     /** @param mixed $error the form's own validation flag, passed by reference */
@@ -73,6 +98,16 @@ class zcObserverBotTriageSignup extends base
                     $reason = 'blocked_' . $kind;
                     $blocked = BotTriage::blockLabel($kind, $code);
                     break;
+                }
+            }
+            // The form must have been shown in this session, and at least N seconds ago.
+            $minSeconds = BotTriage::num('BOT_TRIAGE_SIGNUP_MIN_SECONDS', 3, 0);
+            if ($reason === '' && $minSeconds > 0) {
+                $shown = $_SESSION[BotTriage::FORM_SHOWN_KEY] ?? null;
+                if (!is_int($shown)) {
+                    $reason = 'form_not_shown';
+                } elseif (time() - $shown < $minSeconds) {
+                    $reason = 'form_too_fast';
                 }
             }
             if ($reason === '' && (string)BotTriage::cfg('BOT_TRIAGE_SIGNUP_NETWORK', 'refuse') !== 'off') {
@@ -120,7 +155,16 @@ class zcObserverBotTriageSignup extends base
         }
         $error = true;
         BotTriage::$signupRowId = 0;
-        $message = BotTriage::text($blocked !== '' ? 'BOT_TRIAGE_SIGNUP_BLOCKED' : ($reason === 'hosting_network' ? 'BOT_TRIAGE_SIGNUP_REFUSED' : 'BOT_TRIAGE_SIGNUP_TOO_MANY'));
+        if ($blocked !== '') {
+            $messageKey = 'BOT_TRIAGE_SIGNUP_BLOCKED';
+        } elseif ($reason === 'hosting_network') {
+            $messageKey = 'BOT_TRIAGE_SIGNUP_REFUSED';
+        } elseif ($reason === 'form_not_shown' || $reason === 'form_too_fast') {
+            $messageKey = 'BOT_TRIAGE_SIGNUP_RELOAD';
+        } else {
+            $messageKey = 'BOT_TRIAGE_SIGNUP_TOO_MANY';
+        }
+        $message = BotTriage::text($messageKey);
         if (isset($GLOBALS['messageStack']) && is_object($GLOBALS['messageStack'])) {
             $GLOBALS['messageStack']->add('create_account', $message, 'error');
         }

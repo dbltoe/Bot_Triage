@@ -1,7 +1,7 @@
 <?php
 /**
  * The Plugin Manager installer: eight tables (counters in MEMORY only when the server offers it),
- * 28 settings that never overwrite what the store owner chose, the settings group, both admin
+ * 29 settings that never overwrite what the store owner chose, the settings group, both admin
  * pages, the panel description, and an uninstall that leaves nothing behind.
  */
 
@@ -116,7 +116,7 @@ check('the deferrals table has the columns AbuseIPDB reads (ip, decision, reason
     preg_match('~\(\s*ip VARCHAR.*decision VARCHAR.*reason VARCHAR.*occurred_at DATETIME.*defer_count INT~', $deferrals) === 1);
 
 $inserts = $db->matching('INSERT IGNORE INTO zen_configuration ');
-check('28 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 28);
+check('29 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 29);
 check('no country or network is blocked at install, and both lists apply to signups only until the owner says otherwise',
     bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_COUNTRIES') === '' && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_NETWORKS') === ''
     && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE') === 'signups' && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_NETWORKS_SCOPE') === 'signups');
@@ -219,7 +219,7 @@ check('and stops there: no settings, no pages', $db->matching('INSERT IGNORE INT
 section('upgrade');
 $db = bt_db('YES');
 (new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
-check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 8 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 28);
+check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 8 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 29);
 check('it drops and deletes nothing', $db->matching('DROP') === [] && $db->matching('DELETE') === []);
 
 section('a counters table from before the per-minute ajax window');

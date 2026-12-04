@@ -20,4 +20,5 @@ return [
     'BOT_TRIAGE_NOT_AVAILABLE_TEXT' => "This store isn't available from your location or network. If you think this is a mistake, please contact the store by email.",
     'BOT_TRIAGE_SIGNUP_BLOCKED' => "We can't create accounts from your location or network. If you think this is a mistake, please contact us.",
     'BOT_TRIAGE_SIGNUP_TOO_MANY' => 'Too many accounts have been created from this connection today. Please try again tomorrow, or contact us.',
+    'BOT_TRIAGE_SIGNUP_RELOAD' => "We couldn't accept this form. Please reload the page, wait a moment, then fill it in and send it again. If this keeps happening, please contact us.",
 ];
