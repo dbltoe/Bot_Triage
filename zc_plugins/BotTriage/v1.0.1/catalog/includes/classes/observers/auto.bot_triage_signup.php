@@ -11,7 +11,8 @@
  *       Checkout's registration form (1.5.8 to 3.0.0; OPC 2.6.4 and 2.7.0, spike S9). Runs the
  *       owner's blocked countries and networks, the form-shown-first check (the form must have
  *       been shown in this session at least Signup Form Seconds earlier), the hosting-network
- *       check and the daily caps,
+ *       check and the daily caps (with Refuse Signups Quietly on, a refusal raises the form's own
+ *       spam flag instead, so the visitor sees core's "submitted for review" and nothing is made),
  *       records the attempt, and refuses (enforce mode) by
  *       setting the form's own $error, so no account row is written and no welcome email goes out.
  *   NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD   core's Customer::create(), which both forms
@@ -153,8 +154,16 @@ class zcObserverBotTriageSignup extends base
         if ($verdict !== 'refused') {
             return;
         }
-        $error = true;
         BotTriage::$signupRowId = 0;
+        // Refuse Signups Quietly: raise the form's own spam flag instead of its error, so core (or
+        // OPC's registration) says "your account request has been submitted for review" and creates
+        // nothing. Both forms run at global scope and set $antiSpam before this notifier; if it
+        // isn't there, this form works some other way, so the refusal says why as usual.
+        if (BotTriage::on('BOT_TRIAGE_SIGNUP_QUIET') && array_key_exists('antiSpam', $GLOBALS)) {
+            $GLOBALS['antiSpam'] = 'spam';
+            return;
+        }
+        $error = true;
         if ($blocked !== '') {
             $messageKey = 'BOT_TRIAGE_SIGNUP_BLOCKED';
         } elseif ($reason === 'hosting_network') {

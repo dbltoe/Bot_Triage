@@ -329,6 +329,8 @@ class ScriptedInstaller extends ScriptedInstallBase
                 'New accounts one network (IPv4 /24, IPv6 /48) may open in 24 hours. 0 = no limit.', 170),
             $key('BOT_TRIAGE_SIGNUP_MIN_SECONDS', 'Signup Form Seconds', '3',
                 'A new account is refused (in enforce mode) unless the visitor was shown the form, on the Create Account or Login page, at least this many seconds before sending it. Scripts that send the form without loading it are caught. 0 = off.', 175),
+            $key('BOT_TRIAGE_SIGNUP_QUIET', 'Refuse Signups Quietly', 'false',
+                '<strong>false</strong>: a refused signup is told why and what to do (turn off a VPN, reload the page, try tomorrow). <strong>true</strong>: it sees Zen Cart\'s own "your account request has been submitted for review" instead, which tells a bot nothing, but a real customer who is caught won\'t know to contact you. Either way no account is created.', 177, $this->btSelect(['true', 'false'])),
             $key('BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'Use AbuseIPDB for the Network Check', 'true',
                 'When the AbuseIPDB plugin is installed with an API key, also ask AbuseIPDB whether a signup comes from a datacenter (one lookup per signup attempt, cached 7 days). Bot Triage\'s own shipped list is always used.', 180, $this->btSelect(['true', 'false'])),
             $key('BOT_TRIAGE_ABUSEIPDB_REPORT', 'Report Abusers to AbuseIPDB', 'false',

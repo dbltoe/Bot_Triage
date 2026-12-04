@@ -3,7 +3,7 @@
  * The signup rules (auto.bot_triage_signup.php), driven through the notifier the way core's
  * create_account.php and Customer::create() drive them, against a fake database.
  *
- * Run with: enforce (default) | watch | relaxed | disabled | blocked
+ * Run with: enforce (default) | watch | relaxed | disabled | blocked | quiet
  *
  * Settings are constants, so each mode runs in its own process; the default run starts the others
  * and folds their results into its own.
@@ -20,6 +20,7 @@ define('BOT_TRIAGE_SIGNUP_NETWORK', $mode === 'relaxed' ? 'off' : 'refuse');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_IP', $mode === 'relaxed' ? '0' : '3');
 define('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', $mode === 'relaxed' ? '0' : '10');
 define('BOT_TRIAGE_SIGNUP_MIN_SECONDS', $mode === 'relaxed' ? '0' : '3');
+define('BOT_TRIAGE_SIGNUP_QUIET', $mode === 'quiet' ? 'true' : 'false');
 define('BOT_TRIAGE_WHITELIST', '20.0.0.99');
 // "blocked": a country and a network listed, for signups only (the default Applies To).
 define('BOT_TRIAGE_BLOCKED_COUNTRIES', $mode === 'blocked' ? 'PH' : '');
@@ -40,9 +41,16 @@ check(HOME . ' is not a hosting network and ' . HOSTING . ' is', !BotTriage::inD
  * One create-account attempt: the validation notifier with the form's $error, then (if the form
  * passed) Customer::create()'s notifier with the new id. Returns [error, db, messages].
  * $formShownAgo: seconds since the form was shown in this session; null = never shown.
+ * $antiSpam: the form's own spam flag, which core and OPC set (to '') before the notifier; null =
+ * a form that has none. Like core, a raised flag ('spam') creates no account.
  */
-function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42, array $countryRow = [], array $networkRow = [], $formShownAgo = 60)
+function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42, array $countryRow = [], array $networkRow = [], $formShownAgo = 60, $antiSpam = '')
 {
+    if ($antiSpam === null) {
+        unset($GLOBALS['antiSpam']);
+    } else {
+        $GLOBALS['antiSpam'] = $antiSpam;
+    }
     $_SESSION = $formShownAgo === null ? [] : [BotTriage::FORM_SHOWN_KEY => time() - $formShownAgo];
     $db = new BtDb();
     if ($countryRow !== []) {
@@ -64,7 +72,7 @@ function bt_signup($ip, $byIp = 0, $byNet = 0, $errorBefore = false, $newId = 42
     $notifier = new BtNotifier();
     $error = $errorBefore;
     $notifier->notify('NOTIFY_CREATE_ACCOUNT_VALIDATION_CHECK', [], $error);
-    if ($error === false) {
+    if ($error === false && ($GLOBALS['antiSpam'] ?? '') === '') {
         $notifier->notify('NOTIFY_MODULE_CREATE_ACCOUNT_ADDED_CUSTOMER_RECORD', ['customer_id' => $newId, 'customers_firstname' => 'x']);
     }
     return [$error, $db, $GLOBALS['messageStack']->messages];
@@ -164,6 +172,11 @@ if ($mode === 'enforce') {
     bt_run_self(__FILE__, 'relaxed');
     bt_run_self(__FILE__, 'disabled');
     bt_run_self(__FILE__, 'blocked');
+    bt_run_self(__FILE__, 'quiet');
+
+    section('Refuse Signups Quietly off (the install default)');
+    [$error] = bt_signup(HOSTING);
+    check('a refusal sets the form\'s error and leaves its spam flag alone', $error === true && $GLOBALS['antiSpam'] === '');
 
     section('nothing listed (the install default)');
     check('no blocked-country or blocked-network lookup is made', bt_signup(HOME)[1]->matching('block_ranges') === []);
@@ -183,6 +196,24 @@ if ($mode === 'enforce') {
     check('an address past the end of the range found is not blocked', $error === false && strpos(bt_attempt_row($db), "'accepted'") !== false);
     [$error, $db] = bt_signup('20.0.0.99', 0, 0, false, 42, $ph);
     check('the whitelist wins: no lookup, accepted', $error === false && $db->matching('block_ranges') === []);
+} elseif ($mode === 'quiet') {
+    section('Refuse Signups Quietly on, enforce mode');
+    [$error, $db, $messages] = bt_signup(HOSTING);
+    check('a refusal raises the form\'s spam flag instead of its error, and says nothing', $error === false && $GLOBALS['antiSpam'] === 'spam' && $messages === []);
+    check('so core makes no account and the attempt isn\'t tied to one', $db->matching('UPDATE zen_bot_triage_signups SET customers_id') === []);
+    check('still recorded as refused, with its reason', strpos(bt_attempt_row($db), "'refused', 'hosting_network', 'list'") !== false
+        && count($db->matching("('signup_refused', 'hosting_network'")) === 1);
+    [$error, $db, $messages] = bt_signup(HOME, 0, 0, false, 42, [], [], null);
+    check('form not shown: refused the same quiet way', $error === false && $GLOBALS['antiSpam'] === 'spam' && $messages === []
+        && strpos(bt_attempt_row($db), "'refused', 'form_not_shown'") !== false);
+    [$error, $db, $messages] = bt_signup(HOSTING, 0, 0, false, 42, [], [], 60, null);
+    check('a form without the spam flag gets the usual refusal and message instead', $error === true && !array_key_exists('antiSpam', $GLOBALS)
+        && $messages === [['class' => 'create_account', 'message' => $lang['BOT_TRIAGE_SIGNUP_REFUSED'], 'type' => 'error']]);
+    [$error, $db] = bt_signup(HOME);
+    check('an accepted signup leaves the flag alone and gets its account', $error === false && $GLOBALS['antiSpam'] === ''
+        && count($db->matching('UPDATE zen_bot_triage_signups SET customers_id = 42')) === 1);
+    [$error] = bt_signup(HOSTING, 0, 0, true);
+    check('a form core already failed is left alone', $error === true && $GLOBALS['antiSpam'] === '');
 } elseif ($mode === 'watch') {
     section('watch mode');
     [$error, $db, $messages] = bt_signup(HOSTING);

@@ -64,6 +64,7 @@ All settings are under Configuration > Bot Triage.
 | Signups per Address per Day | 3 | 0 means no limit |
 | Signups per Network per Day | 10 | IPv4 /24 or IPv6 /48; 0 means no limit |
 | Signup Form Seconds | 3 | The form must be shown at least this long before it is sent; 0 means off |
+| Refuse Signups Quietly | false | true shows Zen Cart's own "submitted for review" instead of saying why |
 | Use AbuseIPDB for the Network Check | true | Also ask AbuseIPDB, when its plugin has a key |
 | Report Abusers to AbuseIPDB | false | Report confirmed abusers |
 | AbuseIPDB Reports per Day | 100 | The daily cap on reports |

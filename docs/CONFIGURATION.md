@@ -99,6 +99,7 @@ Both lists start empty, and Bot Triage never blocks a country or network you hav
 | Signups per Address per Day | 3 | New accounts one address may open in 24 hours. 0 is no limit. |
 | Signups per Network per Day | 10 | New accounts one network (IPv4 /24, IPv6 /48) may open in 24 hours. 0 is no limit. |
 | Signup Form Seconds | 3 | A new account is refused, in enforce mode, unless the visitor was shown the form (on the Create Account or Login page) at least this many seconds before sending it. Scripts that send the form without loading it are caught. A refused visitor is asked to reload the page and send the form again. 0 is off. |
+| Refuse Signups Quietly | false | false: a refused signup is told why and what to do (turn off a VPN, reload the page, try tomorrow). true: it sees Zen Cart's own "Thank you, your account request has been submitted for review" and nothing is created, which tells a bot nothing; but a real customer who is caught thinks the account is under review and won't know to contact you. One Page Checkout's registration form behaves the same way. |
 
 These rules check every form that creates an account: the Create Account page, the Login page's new-customer form, and One Page Checkout's account-registration form. A refused signup creates no account and sends no welcome email; the visitor sees a message asking them to turn off their VPN or try again tomorrow. Every attempt, allowed or refused, is listed on the Signups tab.
 
