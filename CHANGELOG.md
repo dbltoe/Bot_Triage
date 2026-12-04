@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 (2026-12-03)
+
+- Signups: the create-account form must have been shown in the visitor's session, at least 3 seconds before it's sent (new setting Signup Form Seconds; 0 turns it off). A script that posts straight to the form is refused and told to reload the page. One Page Checkout's registration form is covered too.
+- New setting Refuse Signups Quietly, off by default. When on, a refused signup sees Zen Cart's own "your account request has been submitted for review" instead of the reason, and no account is made. The Signups tab still records the real reason.
+- Suspect Accounts also lists accounts with 3 or more saved addresses and no orders, including accounts made before Bot Triage was installed. The export has an addresses column.
+- Every address on the Activity, Signups and Suspect Accounts tabs links to a lookup page that shows its network's AS number and owner, and the Networks list explains how to find one. The Signups tab's second address column is now called Range.
+- The hosting-network list adds AS43444 (Fast Servers), seen sending a flood of bot accounts.
+- Admin pages reworked for accessibility (WCAG 2.2): AAA contrast on our own colors, a label on every field, 44 px targets, visible focus, named tabs and regions. The Status tab is a two-column list with links to each plugin's Plugins Library page.
+- Upgrading from 1.0.1 adds the two new settings and keeps everything else.
+
 ## 1.0.1 (2026-12-03)
 
 - A problem with Bot Triage's own tables no longer stops the storefront. If one of its queries fails, the visitor is let through, the error is noted once every 10 minutes in the logs folder, and nothing is reported to AbuseIPDB while it lasts. Before, every storefront page stopped with "An Error occurred".

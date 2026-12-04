@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.0.1';
+        const VERSION = '1.1.0';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;

@@ -23,7 +23,7 @@
 error_reporting(-1);
 $versionDir = rtrim($argv[1] ?? '', '/\\');
 if ($versionDir === '' || !is_dir($versionDir . '/shared')) {
-    fwrite(STDERR, "usage: php tools/build_data.php zc_plugins/BotTriage/v1.0.1\n");
+    fwrite(STDERR, "usage: php tools/build_data.php zc_plugins/BotTriage/v1.1.0\n");
     exit(2);
 }
 $out = $versionDir . '/shared/data';

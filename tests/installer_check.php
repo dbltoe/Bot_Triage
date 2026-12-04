@@ -221,6 +221,11 @@ $db = bt_db('YES');
 (new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
 check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 8 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 30);
 check('it drops and deletes nothing', $db->matching('DROP') === [] && $db->matching('DELETE') === []);
+$db = bt_db('YES');
+(new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.1');
+check('from v1.0.1: the settings 1.1.0 added (Signup Form Seconds, Refuse Signups Quietly) go in, the rest kept by INSERT IGNORE',
+    count($db->matching("'BOT_TRIAGE_SIGNUP_MIN_SECONDS'")) >= 1 && count($db->matching("'BOT_TRIAGE_SIGNUP_QUIET'")) >= 1
+    && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 30 && $db->matching('DROP') === []);
 
 section('a counters table from before the per-minute ajax window');
 $columns = static function (array $names) {

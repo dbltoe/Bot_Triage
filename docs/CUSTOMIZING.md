@@ -2,7 +2,7 @@
 
 ## Changing What Visitors Read
 
-Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.0.1/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
+Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.1.0/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
 
 ```
 <?php
