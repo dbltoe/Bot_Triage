@@ -56,7 +56,7 @@ All settings are under Configuration > Bot Triage.
 | Block List | (empty) | Always refused |
 | Blocked Countries | (empty) | Two-letter codes; save them on Tools > Bot Triage > Lists |
 | Blocked Countries Apply To | signups | signups or storewide |
-| Blocked Networks (AS Numbers) | (empty) | AS numbers; save them on Tools > Bot Triage > Lists |
+| Blocked Networks (AS Numbers) | (empty) | AS numbers (click an address on the Signups tab to find one); save them on Tools > Bot Triage > Lists |
 | Blocked Networks Apply To | signups | signups or storewide |
 | Buy Now Referer Guard (Zen Cart Before 2.2.1) | true | Core's buy_now rule for older stores |
 | Guest Cart Line Limit | 0 | Different products a guest may add; 0 is off |

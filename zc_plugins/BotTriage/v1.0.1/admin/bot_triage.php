@@ -34,7 +34,19 @@ $btH = static function ($value) {
 $btHref = static function ($url) {
     return htmlspecialchars(htmlspecialchars_decode((string)$url, ENT_QUOTES), ENT_QUOTES, 'UTF-8');
 };
-$btTab = isset($_GET['tab']) && in_array($_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true) ? $_GET['tab'] : 'status';
+// A visitor's address, as a link to Hurricane Electric's free lookup page (bgp.he.net), which shows
+// the AS number and owner of the network it belongs to: what the Lists tab's Networks field takes.
+// The address leaves the store only when the owner clicks. Anything that isn't a single address
+// (empty, a range) stays plain text.
+$btIp = static function ($ip) use ($btH) {
+    $ip = (string)$ip;
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        return $btH($ip);
+    }
+    return '<a class="bt-ip" href="https://bgp.he.net/ip/' . rawurlencode($ip) . '" target="_blank" rel="noopener noreferrer" aria-label="'
+        . $btH(sprintf(BT_LOOKUP_LINK, $ip) . ' ' . BT_NEW_WINDOW) . '">' . $btH($ip) . '</a>';
+};
+$btTab =isset($_GET['tab']) && in_array($_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true) ? $_GET['tab'] : 'status';
 $btAction = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
 $btUrl = static function ($tab, $extra = '') {
     return zen_href_link(FILENAME_BOT_TRIAGE, 'tab=' . $tab . ($extra !== '' ? '&' . $extra : ''));
@@ -426,7 +438,7 @@ if ($btTab === 'activity') {
         echo '<tr><td colspan="7">' . BT_NONE . '</td></tr>';
     }
     foreach ($btEvents as $btRow) {
-        echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['event']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . $btH($btRow['ip'])
+        echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['event']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>' . $btIp($btRow['ip'])
             . '</td><td>' . $btH($btRow['detail']) . '</td><td>' . $btH(substr($btRow['page'], 0, 80)) . '</td><td>' . $btH(substr($btRow['user_agent'], 0, 80)) . '</td></tr>';
     }
     echo '</tbody></table></div>';
@@ -532,7 +544,8 @@ if ($btTab === 'lists') {
 // ---------------------------------------------------------------- Signups
 if ($btTab === 'signups') {
     $btSign = $db->Execute("SELECT * FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " ORDER BY id DESC LIMIT 300");
-    echo $btTableOpen(BT_TAB_SIGNUPS) . $btCols(['When', 'Verdict', 'Reason', 'Customer', 'Email', 'Address', 'Network', 'Hosting']) . '<tbody>';
+    echo '<p>' . BT_SIGNUPS_HELP . '</p>';
+    echo $btTableOpen(BT_TAB_SIGNUPS) . $btCols(['When', 'Verdict', 'Reason', 'Customer', 'Email', 'Address', 'Range', 'Hosting']) . '<tbody>';
     if ($btSign->EOF) {
         echo '<tr><td colspan="8">' . BT_NONE . '</td></tr>';
     }
@@ -540,7 +553,7 @@ if ($btTab === 'signups') {
         $btCid = (int)$btRow['customers_id'];
         echo '<tr><td>' . $btH($btRow['created_at']) . '</td><td>' . $btH($btRow['verdict']) . '</td><td>' . $btH($btRow['reason']) . '</td><td>'
             . ($btCid > 0 ? '<a href="' . $btHref(zen_href_link(FILENAME_CUSTOMERS, 'cID=' . $btCid . '&action=edit')) . '"><span class="bt-sr">' . BT_EDIT_CUSTOMER . ' </span>' . $btCid . '</a>' : '')
-            . '</td><td>' . $btH($btRow['email']) . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH($btRow['network']) . '</td><td>' . $btH($btRow['datacenter']) . '</td></tr>';
+            . '</td><td>' . $btH($btRow['email']) . '</td><td>' . $btIp($btRow['ip']) . '</td><td>' . $btH($btRow['network']) . '</td><td>' . $btH($btRow['datacenter']) . '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
@@ -593,7 +606,7 @@ if ($btTab === 'suspects') {
         echo '<tr><td><label for="' . $btSel . '" class="bt-hit"><input type="checkbox" name="cid[]" id="' . $btSel . '" value="' . (int)$btRow['customers_id'] . '">'
             . '<span class="bt-sr">' . $btH(sprintf(BT_SELECT_ACCOUNT, (int)$btRow['customers_id'], trim($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']))) . '</span></label></td><td>' . (int)$btRow['customers_id'] . '</td><td>'
             . $btH($btRow['customers_firstname'] . ' ' . $btRow['customers_lastname']) . '</td><td>' . $btH($btRow['customers_email_address']) . '</td><td>'
-            . $btH($btRow['created']) . '</td><td>' . (int)$btRow['logons'] . '</td><td>' . $btH($btRow['ip']) . '</td><td>' . $btH(implode('; ', $btWhy)) . '</td></tr>';
+            . $btH($btRow['created']) . '</td><td>' . (int)$btRow['logons'] . '</td><td>' . $btIp($btRow['ip']) . '</td><td>' . $btH(implode('; ', $btWhy)) . '</td></tr>';
     }
     echo '</tbody></table></div>';
     echo '<p><button type="submit" class="btn btn-default" aria-describedby="bt-suspects-help">' . BT_BUTTON_EXPORT . '</button> '

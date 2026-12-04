@@ -70,7 +70,7 @@ Both take single addresses or CIDR ranges (IPv4 and IPv6), separated by commas o
 |---|---|---|
 | Blocked Countries | (empty) | Two-letter country codes, separated by commas. |
 | Blocked Countries Apply To | signups | signups: only new accounts from the listed countries are refused. storewide: the listed countries are refused on every storefront page. |
-| Blocked Networks (AS Numbers) | (empty) | Hosting companies and providers by their public AS number (for example AS64500), separated by commas. |
+| Blocked Networks (AS Numbers) | (empty) | Hosting companies and providers by their public AS number (for example AS64500), separated by commas. To find one, click an address on the Signups, Activity or Suspect Accounts tab, which opens its lookup page at bgp.he.net, or look the address up there yourself, and copy the AS number shown (for example AS55821). |
 | Blocked Networks Apply To | signups | signups or storewide, as above. |
 
 Both lists start empty, and Bot Triage never blocks a country or network you haven't listed. A store that sells into a country simply leaves it off.

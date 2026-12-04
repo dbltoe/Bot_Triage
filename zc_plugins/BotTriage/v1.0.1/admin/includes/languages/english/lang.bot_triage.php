@@ -35,7 +35,7 @@ return [
     'BT_HEADING_COUNTRIES' => 'Countries',
     'BT_COUNTRIES_HELP' => 'Two-letter country codes, separated by commas. A country is matched by where its address ranges are registered, so a visitor using a VPN in another country isn\'t caught by country.',
     'BT_HEADING_NETWORKS' => 'Networks (AS Numbers)',
-    'BT_NETWORKS_HELP' => 'A hosting company\'s or provider\'s public AS number (for example AS64500), separated by commas. Its name is shown after you save, so you can confirm it\'s the one you meant.',
+    'BT_NETWORKS_HELP' => 'A hosting company\'s or provider\'s public AS number (for example AS64500), separated by commas. Its name is shown after you save, so you can confirm it\'s the one you meant. To find a network\'s AS number, click one of its addresses on the Signups, Activity or Suspect Accounts tab (or look the address up at bgp.he.net) and copy the AS number shown, for example AS55821.',
     'BT_APPLIES_TO' => 'Applies To',
     'BT_SCOPE_SIGNUPS' => 'Signups Only',
     'BT_SCOPE_STOREWIDE' => 'Whole Storefront',
@@ -67,4 +67,9 @@ return [
     // Status tab: the link to each plugin's Plugins Library page.
     'BT_LIBRARY_TEXT' => 'Plugins Library',
     'BT_LIBRARY_LINK' => '%s in the Plugins Library',
+
+    // An address on the Activity, Signups and Suspect Accounts tabs: a link to Hurricane Electric's
+    // free lookup page, which shows the network (AS number and owner) the address belongs to.
+    'BT_LOOKUP_LINK' => 'Look up the network that owns %s',
+    'BT_SIGNUPS_HELP' => 'Click an address to see the network it belongs to: its AS number and owner, which the Networks list on the Lists tab takes. Range is the block of neighboring addresses (an IPv4 /24 or IPv6 /48) that Signups per Network per Day counts.',
 ];

@@ -89,7 +89,11 @@ check('links in table cells', strpos($admin, '.bt-admin td a:not(.btn) { display
 check('the Applies To menus', strpos($admin, '.bt-admin select.form-control { min-height: 44px; }') !== false);
 check('the checkboxes, through the label that wraps each', strpos($admin, '.bt-hit { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;') !== false
     && substr_count($admin, '<input type="checkbox"') === 1);
-check('every link is a button, a Plugins Library link or in a table cell', preg_match_all('~<a (?!class="btn|class="bt-lib)~', $admin) === 1 && strpos($admin, "? '<a href=\"' . \$btHref(zen_href_link(FILENAME_CUSTOMERS,") !== false);
+check('every link is a button, a Plugins Library link or in a table cell (the address lookups are, by their callers)', preg_match_all('~<a (?!class="btn|class="bt-lib|class="bt-ip")~', $admin) === 1 && strpos($admin, "? '<a href=\"' . \$btHref(zen_href_link(FILENAME_CUSTOMERS,") !== false);
+check('an address lookup opens a new window and says so, its name holds the address it shows, and three tabs use it',
+    strpos($admin, '<a class="bt-ip" href="https://bgp.he.net/ip/\' . rawurlencode($ip) . \'" target="_blank" rel="noopener noreferrer" aria-label="\'') !== false
+    && strpos($admin, 'sprintf(BT_LOOKUP_LINK, $ip) . \' \' . BT_NEW_WINDOW') !== false
+    && substr_count($admin, '$btIp($btRow[\'ip\'])') === 3);
 
 section('the Status tab');
 check('a two-column list at 14px, line height 1.5, one column on a narrow screen', strpos($admin, '.bt-status { columns: 2; column-gap: 40px; font-size: 14px; line-height: 1.5; color: #333;') !== false
