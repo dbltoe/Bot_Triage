@@ -1,6 +1,6 @@
 # Bot Triage
 
-Version 1.1.0 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.1.1 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
@@ -115,7 +115,7 @@ See `CHANGELOG.md`.
 
 ## Credits
 
-Bot Triage's list of hosting and VPN networks is built from two MIT-licensed lists, X4BNet's lists_vpn (https://github.com/X4BNet/lists_vpn, Copyright (c) X4B) and brianhama's bad-asn-list (https://github.com/brianhama/bad-asn-list, Copyright (c) Brian Hamachek), turned into address ranges with ipverse's as-ip-blocks (https://github.com/ipverse/as-ip-blocks, public domain, CC0). The countries and networks you block are downloaded, when you save them, from ipverse's geo-ip-blocks (https://github.com/ipverse/geo-ip-blocks, CC0) and as-ip-blocks. Search engines are recognized by the address lists Google, Bing, Apple and DuckDuckGo publish, and Cloudflare by its own published ranges.
+Bot Triage's list of hosting and VPN networks is built from two MIT-licensed lists, X4BNet's lists_vpn (https://github.com/X4BNet/lists_vpn, Copyright (c) X4B) and brianhama's bad-asn-list (https://github.com/brianhama/bad-asn-list, Copyright (c) Brian Hamachek), turned into address ranges with ipverse's as-ip-blocks (https://github.com/ipverse/as-ip-blocks, public domain, CC0). The countries and networks you block are downloaded, when you save them, from ipverse's geo-ip-blocks (https://github.com/ipverse/geo-ip-blocks, CC0) and as-ip-blocks. Search engines are recognized by the address lists Google, Bing, Apple and DuckDuckGo publish, Cloudflare by its own published ranges, and iCloud Private Relay (never treated as a hosting network) by the exit list Apple publishes.
 
 ## License
 

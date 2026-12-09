@@ -56,11 +56,11 @@ foreach ($data as $rel => $src) {
         $dataBad[] = $rel;
     }
 }
-check('each is a docblock and one literal array, nothing else' . ($dataBad ? ': ' . implode(', ', $dataBad) : ''), count($data) === 3 && $dataBad === []);
+check('each is a docblock and one literal array, nothing else' . ($dataBad ? ': ' . implode(', ', $dataBad) : ''), count($data) === 4 && $dataBad === []);
 check('they are loaded only by BotTriage::data(), which strips the name to [a-z0-9_]', preg_match_all('~/data/~', implode("\n", array_diff_key($code, ['shared/BotTriage.php' => true]))) === 0
     && strpos($core, "\$file = __DIR__ . '/data/' . preg_replace('/[^a-z0-9_]/', '', \$name) . '.php';") !== false);
 preg_match_all('~(?:self|BotTriage)::data\(([^)]*)\)~', implode("\n", $code), $dm);
-check('and every caller names its list literally (' . implode(', ', array_unique($dm[1])) . ')', $dm[1] !== [] && array_diff(array_unique($dm[1]), ["'crawlers'", "'cloudflare'", "'datacenters'"]) === []);
+check('and every caller names its list literally (' . implode(', ', array_unique($dm[1])) . ')', $dm[1] !== [] && array_diff(array_unique($dm[1]), ["'crawlers'", "'cloudflare'", "'datacenters'", "'relays'"]) === []);
 
 section('dynamic code, obfuscation');
 bt_report('no eval/exec/system/shell_exec/proc_open/assert/popen', bt_scan($all, '~(?<![a-z_$>:])(eval|exec|system|passthru|shell_exec|proc_open|create_function|assert|popen|pcntl_exec)\s*\(~i'));

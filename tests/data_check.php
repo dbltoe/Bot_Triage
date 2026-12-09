@@ -1,6 +1,7 @@
 <?php
 /**
- * The shipped hosting-network list itself (shared/data/datacenters.php), read through
+ * The shipped hosting-network list (shared/data/datacenters.php) and iCloud Private Relay list
+ * (shared/data/relays.php), read through
  * BotTriage::inDatacenterList() as a signup would read it. The other harnesses swap in a small
  * fake list; this one checks the real one that ships.
  *
@@ -36,5 +37,44 @@ check('45.135.1.10 (another AS43444 prefix) is a hosting network', BotTriage::in
 foreach (['73.15.1.1', '99.1.1.1', '71.191.1.1', '172.56.1.1', '24.28.1.1', '112.198.1.1'] as $ip) {
     check("$ip (a home or mobile carrier) is not a hosting network", !BotTriage::inDatacenterList($ip));
 }
+
+section('shipped iCloud Private Relay list (GitHub issue #3)');
+$relays = BotTriage::data('relays');
+check('the list loads, with IPv4 and IPv6 ranges', count($relays['v4'] ?? []) > 300 && count($relays['v6'] ?? []) > 1000);
+$ordered = static function (array $ranges, callable $cmp): bool {
+    foreach ($ranges as $i => $r) {
+        if ($cmp($r[0], $r[1]) > 0 || ($i > 0 && $cmp($r[0], $ranges[$i - 1][1]) <= 0)) {
+            return false;
+        }
+    }
+    return true;
+};
+check('IPv4 ranges are integers, sorted, not overlapping', $ordered($relays['v4'], static function ($a, $b) {
+    return is_int($a) && is_int($b) ? $a <=> $b : 99;
+}));
+check('IPv6 ranges are 32-character hex strings, sorted, not overlapping', $ordered($relays['v6'], static function ($a, $b) {
+    return preg_match('~^[0-9a-f]{32}$~', $a) && preg_match('~^[0-9a-f]{32}$~', $b) ? strcmp($a, $b) : 99;
+}));
+// Relay exits inside hosting networks (Akamai AS36183), from Apple's list, 2026-12-09.
+foreach (['172.224.226.1', '172.224.226.97', '172.225.7.255', '2a02:26f7:b069:4000::1', '2a02:26f7:b543:4000::1'] as $ip) {
+    check("$ip (an iCloud Private Relay exit) is on the hosting list but is skipped as a relay",
+        BotTriage::inDatacenterList($ip) && BotTriage::isPrivacyRelay($ip) && BotTriage::isDatacenter($ip) === '');
+}
+check('the address just past a single-address relay range is not a relay', !BotTriage::isPrivacyRelay('172.225.8.0'));
+foreach (['166.88.178.33', '20.0.0.1', '73.15.1.1', '2001:db8::5'] as $ip) {
+    check("$ip is not a relay", !BotTriage::isPrivacyRelay($ip));
+}
+check('the #8073 flood is still a hosting network', BotTriage::isDatacenter('166.88.178.33') === 'list');
+
+// An all-digit hex range must compare as a string, not a number (PHP compares numeric strings
+// numerically, which would lose precision at 32 digits).
+$prop = new ReflectionProperty('BotTriage', 'dataCache');
+if (PHP_VERSION_ID < 80100) {
+    $prop->setAccessible(true);   // needed before 8.1, deprecated in 8.5
+}
+$saved = $prop->getValue();
+$prop->setValue(null, ['relays' => ['v4' => [], 'v6' => [['20010000000000000000000000000000', '20010000000000000000000000000fff']]]] + $saved);
+check('an all-digit IPv6 range is matched exactly', BotTriage::isPrivacyRelay('2001::ff') && !BotTriage::isPrivacyRelay('2001::1000') && !BotTriage::isPrivacyRelay('2000:ffff::1'));
+$prop->setValue(null, $saved);
 
 bt_done('shipped list');

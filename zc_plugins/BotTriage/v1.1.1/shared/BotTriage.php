@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.1.0';
+        const VERSION = '1.1.1';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
@@ -319,6 +319,44 @@ if (!class_exists('BotTriage', false)) {
                 if ($n < $ranges[$mid][0]) {
                     $hi = $mid - 1;
                 } elseif ($n > $ranges[$mid][1]) {
+                    $lo = $mid + 1;
+                } else {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * True for an iCloud Private Relay exit address (Apple's published list, shipped as merged
+         * ranges: IPv4 as integers, IPv6 as 32-character hex strings that compare as strings).
+         * Many real Safari customers share these addresses, so the hosting-network check skips them.
+         */
+        public static function isPrivacyRelay(string $ip): bool
+        {
+            $bin = @inet_pton($ip);
+            if ($bin === false) {
+                return false;
+            }
+            $list = self::data('relays');
+            if (strlen($bin) === 16) {
+                $key = bin2hex($bin);
+                $ranges = $list['v6'] ?? [];
+            } else {
+                $key = (int)sprintf('%u', ip2long($ip));
+                $ranges = $list['v4'] ?? [];
+            }
+            // strcmp for the hex strings: PHP compares two all-digit strings as numbers.
+            $isV4 = is_int($key);
+            $lo = 0;
+            $hi = count($ranges) - 1;
+            while ($lo <= $hi) {
+                $mid = intdiv($lo + $hi, 2);
+                $belowStart = $isV4 ? $key < $ranges[$mid][0] : strcmp($key, (string)$ranges[$mid][0]) < 0;
+                $aboveEnd = $isV4 ? $key > $ranges[$mid][1] : strcmp($key, (string)$ranges[$mid][1]) > 0;
+                if ($belowStart) {
+                    $hi = $mid - 1;
+                } elseif ($aboveEnd) {
                     $lo = $mid + 1;
                 } else {
                     return true;
@@ -864,6 +902,10 @@ if (!class_exists('BotTriage', false)) {
         /** Hosting, datacenter or VPN by either source (the shipped list, or AbuseIPDB's usage type). */
         public static function isDatacenter(string $ip): string
         {
+            // iCloud Private Relay exits sit inside hosting networks but carry real customers.
+            if (self::isPrivacyRelay($ip)) {
+                return '';
+            }
             if (self::inDatacenterList($ip)) {
                 return 'list';
             }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 (2026-12-09)
+
+- iCloud Private Relay customers are no longer refused at signup. Apple's relay exits sit inside hosting networks on Bot Triage's list (Akamai and Fastly), so most Safari users with Private Relay on were refused as hosting-network signups: about 81% of the relay's IPv4 addresses and 89% of its IPv6 ranges. Addresses on Apple's published exit list are now never treated as hosting networks. Reported in GitHub issue #3.
+- The supported Zen Cart versions in the manifest are written out in full (v1.5.8 rather than v158).
+
 ## 1.1.0 (2026-12-03)
 
 - Signups: the create-account form must have been shown in the visitor's session, at least 3 seconds before it's sent (new setting Signup Form Seconds; 0 turns it off). A script that posts straight to the form is refused and told to reload the page. One Page Checkout's registration form is covered too.

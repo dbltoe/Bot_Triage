@@ -9,6 +9,8 @@
  *   crawlers     the engines' own published lists: Google (Googlebot + special crawlers), Bing,
  *                Apple, DuckDuckGo
  *   cloudflare   https://www.cloudflare.com/ips-v4 and ips-v6
+ *   relays       Apple's iCloud Private Relay exit addresses,
+ *                https://mask-api.icloud.com/egress-ip-ranges.csv (skipped by the hosting check)
  *   datacenters  Bot Triage's own ASN list = X4BNet/lists_vpn input/datacenter/ASN.txt +
  *                input/vpn/ASN.txt (MIT) + brianhama/bad-asn-list (MIT) + AS17243 (Byte Node) and
  *                AS43444 (Fast Servers), by hand: no list has them, turned into prefixes with
@@ -23,7 +25,7 @@
 error_reporting(-1);
 $versionDir = rtrim($argv[1] ?? '', '/\\');
 if ($versionDir === '' || !is_dir($versionDir . '/shared')) {
-    fwrite(STDERR, "usage: php tools/build_data.php zc_plugins/BotTriage/v1.1.0\n");
+    fwrite(STDERR, "usage: php tools/build_data.php zc_plugins/BotTriage/v1.1.1\n");
     exit(2);
 }
 $out = $versionDir . '/shared/data';
@@ -105,6 +107,71 @@ foreach (['v4' => 'https://www.cloudflare.com/ips-v4', 'v6' => 'https://www.clou
     }
 }
 writeData("$out/cloudflare.php", 'Cloudflare proxy ranges', $cf, ['From https://www.cloudflare.com/ips-v4 and ips-v6.']);
+
+// ------------------------------------------------------------ iCloud Private Relay
+// Apple's published exit addresses. Many real Safari customers share them, and most sit inside
+// networks on the hosting list (Akamai AS36183, Fastly AS54113), so the hosting-network check
+// skips them (GitHub issue #3). Stored as merged ranges for a binary search: IPv4 as integers,
+// IPv6 as 32-character hex strings, which sort and compare as strings.
+$relayRange = static function (string $cidr): array {
+    [$addr, $bits] = explode('/', $cidr);
+    $bin = inet_pton($addr);
+    $start = $bin;
+    $end = $bin;
+    for ($i = 0, $n = strlen($bin); $i < $n; $i++) {
+        $keep = max(0, min(8, (int)$bits - 8 * $i));
+        $mask = $keep === 0 ? 0 : (0xFF << (8 - $keep)) & 0xFF;
+        $start[$i] = chr(ord($bin[$i]) & $mask);
+        $end[$i] = chr((ord($bin[$i]) & $mask) | (~$mask & 0xFF));
+    }
+    return [$start, $end];
+};
+$relayNext = static function (string $bin): string {   // the address right after $bin
+    for ($i = strlen($bin) - 1; $i >= 0; $i--) {
+        if (ord($bin[$i]) < 255) {
+            $bin[$i] = chr(ord($bin[$i]) + 1);
+            return $bin;
+        }
+        $bin[$i] = "\0";
+    }
+    return $bin;
+};
+$relay = ['v4' => [], 'v6' => []];
+$relayLines = 0;
+foreach (preg_split('/\r?\n/', fetch('https://mask-api.icloud.com/egress-ip-ranges.csv', "$cache/icloud-relay-egress.csv")) as $line) {
+    $c = trim(explode(',', $line, 2)[0]);
+    if (!cidrOk($c)) {
+        continue;
+    }
+    $relayLines++;
+    $relay[strpos($c, ':') === false ? 'v4' : 'v6'][] = $relayRange($c);
+}
+foreach ($relay as $fam => $list) {
+    usort($list, static function ($a, $b) {
+        return strcmp($a[0], $b[0]);
+    });
+    $merged = [];
+    foreach ($list as $r) {
+        $last = count($merged) - 1;
+        if ($last >= 0 && strcmp($r[0], $relayNext($merged[$last][1])) <= 0) {
+            if (strcmp($r[1], $merged[$last][1]) > 0) {
+                $merged[$last][1] = $r[1];
+            }
+        } else {
+            $merged[] = $r;
+        }
+    }
+    $relay[$fam] = array_map(static function ($r) use ($fam) {
+        return $fam === 'v4' ? [unpack('N', $r[0])[1], unpack('N', $r[1])[1]] : [bin2hex($r[0]), bin2hex($r[1])];
+    }, $merged);
+}
+if (count($relay['v4']) < 300 || count($relay['v6']) < 1000) {
+    throw new RuntimeException('iCloud Private Relay list looks too small: ' . count($relay['v4']) . ' IPv4, ' . count($relay['v6']) . ' IPv6 ranges');
+}
+writeData("$out/relays.php", 'iCloud Private Relay exit ranges', $relay, [
+    "From https://mask-api.icloud.com/egress-ip-ranges.csv ($relayLines ranges); " . count($relay['v4']) . ' IPv4 and ' . count($relay['v6']) . ' IPv6 ranges after merging neighbors.',
+    'The hosting-network check skips these addresses: many real customers share them.',
+]);
 
 // ------------------------------------------------------------ hosting / datacenter / VPN networks
 // Added by hand: hosting networks no source list has, each seen sending bot signups. ipverse's own

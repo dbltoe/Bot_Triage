@@ -37,7 +37,7 @@ check('pluginVersion matches the directory: ' . $version, $manifest['pluginVersi
 check('pluginName is Bot Triage', $manifest['pluginName'] === 'Bot Triage');
 check('changelog.txt exists and leads with this version', is_file($PLUGIN . '/' . $manifest['changelog'])
     && preg_match('~^## v?([0-9.]+)~m', (string)file_get_contents($PLUGIN . '/' . $manifest['changelog']), $cv) === 1 && 'v' . $cv[1] === $version);
-check('declares 1.5.8 through 3.0.0', $manifest['zcVersions'] === ['v158', 'v200', 'v210', 'v220', 'v230', 'v300']);
+check('declares 1.5.8 through 3.0.0', $manifest['zcVersions'] === ['v1.5.8', 'v2.0.0', 'v2.1.0', 'v2.2.0', 'v2.3.0', 'v3.0.0']);
 check('author is the agreed string', $manifest['pluginAuthor'] === 'myZenCartZone.com (dbltoe)');
 check('pluginId is a bare integer (the Library rewrites it)', is_int($manifest['pluginId']) && preg_match("~'pluginId' => \d+,~", $src) === 1);
 check('no pluginGroups', $manifest['pluginGroups'] === []);
