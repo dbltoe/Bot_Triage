@@ -14,7 +14,7 @@ return [
     'BOT_TRIAGE_CHALLENGE_TITLE' => 'One Moment',
     'BOT_TRIAGE_CHALLENGE_TEXT' => "Please confirm you're a person, then you'll go straight on to the page you asked for.",
     'BOT_TRIAGE_CHALLENGE_BUTTON' => 'Continue',
-    'BOT_TRIAGE_CART_LIMIT_LOGIN' => 'Guest carts are limited to %s different items. Please log in, or create an account, to add more.',
+    'BOT_TRIAGE_CART_LIMIT_LOGIN' => 'The number of different items in a guest cart is limited to %s. Please log in, or create an account, to add more.',
     'BOT_TRIAGE_SIGNUP_REFUSED' => "We couldn't create an account from this connection. If you're using a VPN or a hosting network, please turn it off and try again, or contact us.",
     'BOT_TRIAGE_NOT_AVAILABLE_TITLE' => 'Not Available',
     'BOT_TRIAGE_NOT_AVAILABLE_TEXT' => "This store isn't available from your location or network. If you think this is a mistake, please contact the store by email.",

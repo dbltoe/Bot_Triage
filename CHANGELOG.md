@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2 (2026-12-13)
+
+- Export and Remove on the Suspect Accounts tab also deletes the removed accounts' archived emails. Zen Cart's own customer delete leaves the email archive alone, so with Email Archiving on, a removed bot account's welcome email stayed behind, along with whatever name the bot typed.
+- On Zen Cart 3.0.0, Export and Remove no longer stops with a fatal error on an account whose default address isn't one of its own saved addresses. Zen Cart 3.0.0's Customer class fails while loading such an account, so Bot Triage now points the default at one of the account's addresses just before deleting it.
+- The guest-cart message reads correctly when the limit is 1.
+- The hosting-network list's header carries the MIT permission notice of the two MIT-licensed lists it's built from.
+- Docs: Uninstall removes eight tables (not six), a store can define twelve wording constants (not eleven), and Suspect Accounts exports stay in the logs folder after Uninstall, since they hold customer details.
+
 ## 1.1.1 (2026-12-09)
 
 - iCloud Private Relay customers are no longer refused at signup. Apple's relay exits sit inside hosting networks on Bot Triage's list (Akamai and Fastly), so most Safari users with Private Relay on were refused as hosting-network signups: about 81% of the relay's IPv4 addresses and 89% of its IPv6 ranges. Addresses on Apple's published exit list are now never treated as hosting networks. Reported in GitHub issue #3.

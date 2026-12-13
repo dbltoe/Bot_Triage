@@ -8,7 +8,7 @@
 
 ## Install
 
-1. Upload `zc_plugins/BotTriage/v1.1.1/` to your store's `zc_plugins/BotTriage/v1.1.1/`.
+1. Upload `zc_plugins/BotTriage/v1.1.2/` to your store's `zc_plugins/BotTriage/v1.1.2/`.
 2. Admin > Modules > Plugin Manager > Bot Triage > **Install**.
 3. Open **Configuration > Bot Triage** (the **Settings** button in the plugin's Plugin Manager panel goes there too) and check two things:
    - **Proxy in Front of This Store.** If your store runs through Cloudflare, set it to cloudflare. If it's behind another proxy or load balancer, set it to custom and list that proxy's addresses under **Custom Proxy Addresses**. If you're not sure, open Tools > Bot Triage first: the Status tab shows your address as Bot Triage sees it. If that isn't your own address, there's a proxy in front of the store.
@@ -50,6 +50,6 @@ Don't copy a newer version's files over the old version's folder. Plugin Manager
 
 ## Uninstall
 
-Plugin Manager > Bot Triage > **Uninstall** removes Bot Triage's settings, its admin pages and its six tables, with every record in them (bans, activity, signup attempts). No core file or `.htaccess` was ever changed, so there's nothing else to undo. If you pasted Bot Triage's `.htaccess` lines into your `.htaccess` yourself, they stay until you remove them.
+Plugin Manager > Bot Triage > **Uninstall** removes Bot Triage's settings, its admin pages and its eight tables, with every record in them (bans, activity, signup attempts). No core file or `.htaccess` was ever changed, so there's nothing else to undo. Suspect Accounts exports (`bot_triage_export_*.csv` and `bot_triage_remove_*.csv`, with customer names, email addresses and phone numbers) stay in your logs folder until you delete them, and so does the `bot_triage_storage_error.log` note if a query ever failed. If you pasted Bot Triage's `.htaccess` lines into your `.htaccess` yourself, they stay until you remove them.
 
 Then delete the `zc_plugins/BotTriage` folder, or Plugin Manager keeps listing Bot Triage as available to install.

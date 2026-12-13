@@ -1,6 +1,6 @@
 # Bot Triage
 
-Version 1.1.1 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.1.2 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
@@ -94,7 +94,7 @@ Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy
 
 ## Upgrading and Uninstalling
 
-Upload the new version folder beside the old one and click Upgrade in Plugin Manager; your settings are kept. Don't copy newer files over the old version's folder: Plugin Manager then never runs the upgrade. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed.
+Upload the new version folder beside the old one and click Upgrade in Plugin Manager; your settings are kept. Don't copy newer files over the old version's folder: Plugin Manager then never runs the upgrade. Uninstall removes Bot Triage's settings, tables and records. No core file is ever changed. Suspect Accounts exports stay in your logs folder until you delete them, since they hold customer details.
 
 ## Support
 

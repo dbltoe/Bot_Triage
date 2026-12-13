@@ -191,6 +191,24 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
         if ((int)$btOrders->fields['n'] > 0) {
             continue;
         }
+        // Zen Cart's own delete leaves the account's mail in the email archive (the welcome email,
+        // carrying whatever name the bot typed). email_archive has no customer id, so it's matched
+        // by the account's address; an account with orders never gets here.
+        $btEmail = $db->Execute("SELECT customers_email_address FROM " . TABLE_CUSTOMERS . " WHERE customers_id = " . $btId . " LIMIT 1");
+        if (!$btEmail->EOF && $btEmail->fields['customers_email_address'] !== '') {
+            $db->Execute("DELETE FROM " . TABLE_EMAIL_ARCHIVE . " WHERE email_to_address = '" . BotTriage::esc((string)$btEmail->fields['customers_email_address']) . "'");
+        }
+        // Zen Cart 3.0.0's Customer class (strict types) dies with a TypeError when it loads an
+        // account whose default address isn't one of its own: it repairs the default with the id
+        // as a string. The account is about to be deleted, so point the default at one of its
+        // addresses first.
+        $db->Execute(
+            "UPDATE " . TABLE_CUSTOMERS . " c
+                SET c.customers_default_address_id = (SELECT MIN(ab.address_book_id) FROM " . TABLE_ADDRESS_BOOK . " ab WHERE ab.customers_id = c.customers_id)
+              WHERE c.customers_id = " . $btId . "
+                AND EXISTS (SELECT 1 FROM " . TABLE_ADDRESS_BOOK . " ab2 WHERE ab2.customers_id = c.customers_id)
+                AND NOT EXISTS (SELECT 1 FROM " . TABLE_ADDRESS_BOOK . " ab3 WHERE ab3.customers_id = c.customers_id AND ab3.address_book_id = c.customers_default_address_id)"
+        );
         $btCustomer = new Customer($btId);
         $btCustomer->delete(false, false);
         $btRemoved++;

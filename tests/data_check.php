@@ -27,6 +27,10 @@ foreach ($list['v4'] as $i => $r) {
     }
 }
 check('IPv4 ranges are sorted and do not overlap (the lookup is a binary search)', $sorted);
+$head = (string)file_get_contents(bt_plugin_dir() . '/shared/data/datacenters.php', false, null, 0, 4096);
+check('its header credits both MIT lists and carries the MIT permission notice',
+    strpos($head, 'Copyright (c) X4B') !== false && strpos($head, 'Copyright (c) Brian Hamachek') !== false
+    && strpos($head, 'The above copyright notice and this permission notice shall be included') !== false);
 
 foreach (['166.88.178.33', '166.88.178.139'] as $ip) {
     check("$ip (AS43444, the zencart#8073 flood) is a hosting network", BotTriage::inDatacenterList($ip));

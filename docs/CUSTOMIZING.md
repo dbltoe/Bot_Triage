@@ -2,7 +2,7 @@
 
 ## Changing What Visitors Read
 
-Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.1.1/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
+Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.1.2/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
 
 ```
 <?php
@@ -27,7 +27,7 @@ Your wording wins on every page, including the refused and human-check pages tha
 | BOT_TRIAGE_NOT_AVAILABLE_TITLE | Title of the "Not Available" page (a country or network blocked on the whole storefront) |
 | BOT_TRIAGE_NOT_AVAILABLE_TEXT | Text of the "Not Available" page |
 
-Bot Triage ships English only. A store in another language can define all eleven the same way.
+Bot Triage ships English only. A store in another language can define all twelve the same way.
 
 ## The Refused and Human-Check Pages
 
