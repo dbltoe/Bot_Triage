@@ -9,7 +9,7 @@ require __DIR__ . '/_bootstrap.php';
 
 $PLUGIN = bt_plugin_dir();
 $manifest = require $PLUGIN . '/manifest.php';
-$branchDirs = ['v1.5.8' => 'zc158', 'v2.0.0' => 'zc200', 'v2.1.0' => 'zc210', 'v2.2.0' => 'zc222', 'v2.3.0' => 'zc230', 'v3.0.0' => 'zc300'];
+$branchDirs = ['v1.5.8' => 'zc158', 'v2.0.0' => 'zc200', 'v2.0.1' => 'zc200', 'v2.0.2' => 'zc202', 'v2.1.0' => 'zc210', 'v2.1.1' => 'zc211', 'v2.2.0' => 'zc222', 'v2.2.1' => 'zc222', 'v2.2.2' => 'zc222', 'v2.2.3' => 'zc223', 'v2.3.0' => 'zc230', 'v3.0.0' => 'zc300'];
 $LAB = 'F:/zclab/sites';
 
 $sources = array_filter(bt_shipped_php(), static function ($rel) {

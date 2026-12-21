@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3 (2026-12-20)
+
+- Tested on Zen Cart 2.0.2, 2.1.1 and 2.2.3, which are now in the manifest's list of supported versions. No other changes.
+
 ## 1.1.2 (2026-12-13)
 
 - Export and Remove on the Suspect Accounts tab also deletes the removed accounts' archived emails. Zen Cart's own customer delete leaves the email archive alone, so with Email Archiving on, a removed bot account's welcome email stayed behind, along with whatever name the bot typed.
