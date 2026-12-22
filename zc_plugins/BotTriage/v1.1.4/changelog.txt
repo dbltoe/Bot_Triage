@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.4 (2026-12-22)
+
+- On the Suspect Accounts tab, the saved export file is now named from one of two fixed words, export or remove, to match what you asked for. Before, the name used the action's own text from the request, which the page had already limited to those same two words. The files are named exactly as before. The Plugins Library's scan read the old line as request data reaching a file name and listed it.
+- Fixed: on Zen Cart 3.0.0, Export and Remove stopped with an error page if one of the ticked accounts no longer existed, for example after it was removed in another tab. That account is now skipped. The list had already been saved, and the other accounts are removed as before.
+- Nothing else changes in how the plugin works or in the settings.
+
 ## 1.1.3 (2026-12-20)
 
 - Tested on Zen Cart 2.0.2, 2.1.1 and 2.2.3, which are now in the manifest's list of supported versions. No other changes.

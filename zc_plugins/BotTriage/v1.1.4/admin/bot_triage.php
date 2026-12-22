@@ -160,7 +160,9 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
           WHERE c.customers_id IN (" . implode(',', $btIds) . ")"
     );
     $btDir = defined('DIR_FS_LOGS') ? DIR_FS_LOGS : DIR_FS_CATALOG . 'logs';
-    $btFile = rtrim($btDir, '/') . '/bot_triage_' . $btAction . '_' . date('Ymd_His') . '.csv';
+    // The file is named from one of two fixed words, never from the request value.
+    $btFileKind = ($btAction === 'remove') ? 'remove' : 'export';
+    $btFile = rtrim($btDir, '/') . '/bot_triage_' . $btFileKind . '_' . date('Ymd_His') . '.csv';
     $btFh = fopen($btFile, 'w');
     $btExported = 0;
     if ($btFh !== false) {
@@ -195,6 +197,11 @@ if ($btIsPost && ($btAction === 'export' || $btAction === 'remove')) {
         // carrying whatever name the bot typed). email_archive has no customer id, so it's matched
         // by the account's address; an account with orders never gets here.
         $btEmail = $db->Execute("SELECT customers_email_address FROM " . TABLE_CUSTOMERS . " WHERE customers_id = " . $btId . " LIMIT 1");
+        if ($btEmail->EOF) {
+            // The account is already gone (removed in another tab, say). Zen Cart 3.0.0's Customer
+            // class dies with a TypeError when asked to delete an account that isn't there.
+            continue;
+        }
         if (!$btEmail->EOF && $btEmail->fields['customers_email_address'] !== '') {
             $db->Execute("DELETE FROM " . TABLE_EMAIL_ARCHIVE . " WHERE email_to_address = '" . BotTriage::esc((string)$btEmail->fields['customers_email_address']) . "'");
         }
