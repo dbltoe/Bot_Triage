@@ -141,9 +141,20 @@ check('a direct request gets an empty 404, then application_top does the login c
 preg_match_all("~\\\$btAction === '([a-z_]+)'~", $admin, $am);
 $actions = array_values(array_unique($am[1]));
 sort($actions);
-check('its actions are export, refresh_blocks, remove, save_blocks, save_lists, unban', $actions === ['export', 'refresh_blocks', 'remove', 'save_blocks', 'save_lists', 'unban']);
-check('every action needs a POST (with action= in the URL, the pair core\'s token check covers)', preg_match_all('~if \(\$btIsPost && (\(?\$btAction === \'[a-z_]+\'( \|\| \$btAction === \'[a-z_]+\'\))?)\) \{~', $admin) === 4);
-check('every form is drawn by zen_draw_form, which adds the securityToken (unban, lists, blocks, refresh, suspects)', substr_count($admin, '<form') === 0 && substr_count($admin, "zen_draw_form('bt_") === 5);
+check('its actions are export, refresh_blocks, remove, save_blocks, save_lists, unban, whitelist_me', $actions === ['export', 'refresh_blocks', 'remove', 'save_blocks', 'save_lists', 'unban', 'whitelist_me']);
+check('every action needs a POST (with action= in the URL, the pair core\'s token check covers)', preg_match_all('~if \(\$btIsPost && (\(?\$btAction === \'[a-z_]+\'( \|\| \$btAction === \'[a-z_]+\'\))?)\) \{~', $admin) === 5);
+check('every form is drawn by zen_draw_form, which adds the securityToken (unban, lists, blocks, refresh, suspects, whitelist me)', substr_count($admin, '<form') === 0 && substr_count($admin, "zen_draw_form('bt_") === 6);
+// Add My Address to the Whitelist: the address is the server's view of the request, never a posted
+// value, and a proxy's address (or any address while Bot Triage is off) is never whitelisted.
+if (preg_match('~if \(\$btIsPost && \$btAction === \'whitelist_me\'\) \{(.*?)\n\}\n~s', $admin, $wm)) {
+    check('whitelist me takes the address from BotTriage::clientIp(), never from the request', strpos($wm[1], '$btMe = BotTriage::clientIp();') !== false && preg_match('~\\$_(POST|GET|REQUEST|COOKIE)~', $wm[1]) === 0);
+    check('whitelist me stops on any problem before writing anything', strpos($wm[1], '$btWhy = $btMeProblem($btMe);') !== false && strpos($wm[1], '$btWhy') < strpos($wm[1], 'UPDATE '));
+} else {
+    check('whitelist me action found', false);
+}
+check('whitelist me refuses while Bot Triage is off, and refuses Cloudflare edges and trusted proxies',
+    preg_match('~\$btMeProblem = static function \(string \$ip\): string \{\s*if \(!BotTriage::enabled\(\)\) \{~', $admin) === 1
+    && strpos($admin, "BotTriage::ipInList(\$ip, array_merge(\$cf['v4'] ?? [], \$cf['v6'] ?? [], BotTriage::trustedProxies()))") !== false);
 check('the tab is chosen from a fixed list', strpos($admin, "in_array(\$_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true)") !== false);
 check('account ids are cast to int before SQL', strpos($admin, 'if ((int)$btId > 0) {') !== false && strpos($admin, '$btIds[] = (int)$btId;') !== false);
 check('removal re-checks for orders and goes through core\'s Customer::delete()', strpos($admin, 'SELECT COUNT(*) AS n FROM " . TABLE_ORDERS . " WHERE customers_id = " . $btId') !== false

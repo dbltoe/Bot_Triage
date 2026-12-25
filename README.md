@@ -1,6 +1,6 @@
 # Bot Triage
 
-Version 1.1.4 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.1.5 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
@@ -75,7 +75,7 @@ All settings are under Configuration > Bot Triage.
 
 Tools > Bot Triage has six tabs:
 
-- **Status:** what's set up and what's missing, including your address as Bot Triage sees it, Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox, the shipped lists, and whether Bot Triage's own tables are working.
+- **Status:** what's set up and what's missing, including your address as Bot Triage sees it (with an Add My Address to the Whitelist button), Zen Cart's own TRUSTED_PROXIES, AbuseIPDB, Turnstile, the newsletter checkbox, the shipped lists, and whether Bot Triage's own tables are working.
 - **Activity:** counts for the last 24 hours and the latest 200 refusals and would-refusals.
 - **Bans:** current bans, each with a Lift Ban button.
 - **Lists:** the whitelist and block list, plus the .htaccess lines for the block list. Below them, the blocked countries and networks, each with its name, how many address ranges it has and when they were downloaded, and a Refresh button.
@@ -91,6 +91,27 @@ Tools > Bot Triage has six tabs:
 ## Behind Cloudflare or a Proxy
 
 Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy's addresses. On Zen Cart 2.3 and 3.0, Zen Cart decides the visitor address before any plugin runs, so also add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. The Status tab warns you when that's missing.
+
+## If You're Locked Out
+
+Bot Triage only refuses storefront pages. It never refuses your admin, so if the storefront turns you away, log in to the admin and do one of these:
+
+- **Tools > Bot Triage, Status tab:** click **Add My Address to the Whitelist**. Your address then goes through every check, and any ban on it is lifted.
+- **Configuration > Bot Triage:** set **Enable Bot Triage?** to false to switch everything off, or set **Mode** to watch to keep recording without refusing anyone.
+
+If you can't reach the admin either, Bot Triage isn't what's blocking you (see below). To switch it off anyway, run this one line in phpMyAdmin on the store's database. Replace `zen_` with your store's table prefix, which is `DB_PREFIX` in `includes/configure.php` (on many stores it's empty, so the table is just `configuration`):
+
+```sql
+UPDATE zen_configuration SET configuration_value = 'false' WHERE configuration_key = 'BOT_TRIAGE_STATUS';
+```
+
+That line is enough on its own. Every part of Bot Triage checks it, and it takes effect on the next page load; there's no need to change Mode as well. To turn Bot Triage back on, run it again with `'true'`, or set Enable Bot Triage? back to true in the admin. To stop Zen Cart loading the plugin at all, the same as Disable in Plugin Manager, run `UPDATE zen_plugin_control SET status = 0 WHERE unique_key = 'BotTriage';`, and undo it with `status = 1` or Enable in Plugin Manager. Settings and records are kept either way.
+
+**Bot Triage or something else?**
+
+- **Bot Triage** answers with a short page from your store's own address, titled **Too Many Requests**, **One Moment** (the human check) or **Not Available**, and only on storefront pages. Each refusal is listed with its address on the Activity tab.
+- **A page that times out or won't connect,** on your admin and on other sites on the same server too, is your host's firewall. Ask your host to unblock your address.
+- **A plain server "403 Forbidden" page** can come from the `.htaccess` lines on the Lists tab, if you pasted them into your store's `.htaccess`. Those refuse the listed addresses at the web server, admin included, and turning Bot Triage off doesn't lift them: take your address out of those lines.
 
 ## Upgrading and Uninstalling
 

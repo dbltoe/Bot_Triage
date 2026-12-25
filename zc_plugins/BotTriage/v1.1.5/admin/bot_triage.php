@@ -65,6 +65,51 @@ if ($btIsPost && $btAction === 'unban') {
     zen_redirect($btUrl('bans'));
 }
 
+// The Status tab's way out for an owner the storefront turned away: the admin is never refused,
+// so add the address this admin request comes from to the whitelist (an IPv6 address as its /64,
+// the same block a ban covers, since phones and home routers change the rest of the address) and
+// lift any ban on it. The address is the server's view of this request, never anything posted.
+// Refused when Bot Triage is off (its real-visitor step hasn't run, so the address may be a
+// proxy's) or when the address is a proxy's: a Cloudflare edge, or one of the trusted proxies.
+// Whitelisting a proxy would let every visitor behind it through.
+$btMeProblem = static function (string $ip): string {
+    if (!BotTriage::enabled()) {
+        return BT_MODE_OFF;
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        return BT_NO_ADDRESS;
+    }
+    $cf = BotTriage::data('cloudflare');
+    if (BotTriage::ipInList($ip, array_merge($cf['v4'] ?? [], $cf['v6'] ?? [], BotTriage::trustedProxies()))) {
+        return BT_WHITELIST_ME_PROXY;
+    }
+    return '';
+};
+if ($btIsPost && $btAction === 'whitelist_me') {
+    $btMe = BotTriage::clientIp();
+    $btWhy = $btMeProblem($btMe);
+    if ($btWhy !== '') {
+        $messageStack->add_session($btWhy, 'error');
+        zen_redirect($btUrl('status'));
+    }
+    $btMeKey = BotTriage::key($btMe);
+    $btList = BotTriage::listSetting('BOT_TRIAGE_WHITELIST');
+    if (BotTriage::ipInList($btMe, $btList)) {
+        $messageStack->add_session(sprintf(BT_ALREADY_WHITELISTED, htmlspecialchars($btMe, ENT_QUOTES, 'UTF-8')), 'caution');
+        zen_redirect($btUrl('status'));
+    }
+    $btList[] = $btMeKey;
+    $db->Execute(
+        "UPDATE " . TABLE_CONFIGURATION . " SET configuration_value = '" . $db->prepare_input(implode("\n", array_unique($btList))) . "', last_modified = NOW()
+          WHERE configuration_key = 'BOT_TRIAGE_WHITELIST' LIMIT 1"
+    );
+    BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE k = '" . BotTriage::esc($btMeKey) . "' LIMIT 1");
+    BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_COUNTERS . " WHERE k = '" . BotTriage::esc($btMeKey) . "' LIMIT 1");
+    zen_record_admin_activity('Bot Triage: own address added to the whitelist.', 'info');
+    $messageStack->add_session(sprintf(BT_WHITELISTED_ME, htmlspecialchars($btMeKey, ENT_QUOTES, 'UTF-8')), 'success');
+    zen_redirect($btUrl('status'));
+}
+
 if ($btIsPost && $btAction === 'save_lists') {
     $btSkipped = [];
     foreach (['BOT_TRIAGE_WHITELIST' => 'whitelist', 'BOT_TRIAGE_BLOCKLIST' => 'blocklist'] as $btCfg => $btField) {
@@ -335,7 +380,20 @@ if ($btTab === 'status') {
     $btRows = [];
     $btMode = (string)BotTriage::cfg('BOT_TRIAGE_PROXY_MODE', 'none');
     $btRows[] = ['Proxy in Front of This Store', $btH($btMode), ''];
-    $btRows[] = ['Your Address as Bot Triage Sees It', $btH(BotTriage::clientIp()) . (isset($_SERVER['BOT_TRIAGE_PEER_IP']) ? ' (through proxy ' . $btH($_SERVER['BOT_TRIAGE_PEER_IP']) . ')' : ''), ''];
+    $btMe = BotTriage::clientIp();
+    $btWhy = $btMeProblem($btMe);
+    if ($btWhy === BT_WHITELIST_ME_PROXY) {
+        $btMeNote = BT_WHITELIST_ME_PROXY;
+    } elseif ($btWhy !== '') {
+        $btMeNote = '';
+    } elseif (BotTriage::ipInList($btMe, BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) {
+        $btMeNote = BT_ON_WHITELIST;
+    } else {
+        $btMeNote = zen_draw_form('bt_whitelist_me', FILENAME_BOT_TRIAGE, 'tab=status&action=whitelist_me', 'post')
+            . '<button type="submit" class="btn btn-default btn-sm">' . BT_BUTTON_WHITELIST_ME . '</button> '
+            . BT_WHITELIST_ME_HELP . '</form>';
+    }
+    $btRows[] = ['Your Address as Bot Triage Sees It', $btH($btMe) . (isset($_SERVER['BOT_TRIAGE_PEER_IP']) ? ' (through proxy ' . $btH($_SERVER['BOT_TRIAGE_PEER_IP']) . ')' : ''), $btMeNote];
     if (defined('TRUSTED_PROXIES')) {
         $btTp = TRUSTED_PROXIES;
         $btTpEmpty = is_array($btTp) ? $btTp === [] : trim((string)$btTp) === '';

@@ -138,6 +138,8 @@ Old records are removed a few hundred at a time during normal traffic, so there'
 
 Tools > Bot Triage > Status is the checklist. It shows your address as Bot Triage sees it, the proxy setting, Zen Cart's own `TRUSTED_PROXIES` (2.3 and 3.0), whether AbuseIPDB and its Defer to External Triage setting are on, whether the Turnstile keys are set, Fraud Screen, the blocked countries and networks (with a warning for any that aren't downloaded yet), Zen Cart's Prevent Spider Sessions setting, the buy_now guard, the counter table's type and the size of the shipped lists.
 
+Beside your address is an **Add My Address to the Whitelist** button. It adds the address this admin page sees (an IPv6 address as its /64) to the whitelist and lifts any ban on it, so an owner the storefront turned away can get back in. It isn't offered while Bot Triage is switched off, and it refuses an address that belongs to a proxy (a Cloudflare edge, or one of your trusted proxies), since that would let everyone behind the proxy through. For other ways back in, see If You're Locked Out in the README.
+
 It also checks **Show Newsletter Checkbox** (Configuration > Customer Details). If it's set to 2, the box is pre-checked, so every bot account joins your mailing list; set it to 1 (Display Unchecked).
 
 ## Outside Services

@@ -1,9 +1,16 @@
 # Changelog
 
+## 1.1.5 (2026-12-25)
+
+- New: an Add My Address to the Whitelist button on the Status tab, beside your address as Bot Triage sees it. It adds that address (an IPv6 address as its /64) to the whitelist and lifts any ban on it, so a store owner the storefront turned away can get back in from the admin, which Bot Triage never refuses. It isn't offered while Bot Triage is off, and it won't whitelist a proxy's address.
+- Docs: a new If You're Locked Out section in the README. It covers getting back in from the admin, the one database line that switches Bot Triage off when the admin can't be reached, how to turn it back on, and how to tell a Bot Triage page from a host's firewall or the .htaccess lines.
+- Corrected: the 1.1.4 entry below said the Export and Remove fault was on Zen Cart 3.0.0. It affects Zen Cart 2.2.1 and later.
+- Nothing else changes in how the plugin works or in the settings.
+
 ## 1.1.4 (2026-12-22)
 
 - On the Suspect Accounts tab, the saved export file is now named from one of two fixed words, export or remove, to match what you asked for. Before, the name used the action's own text from the request, which the page had already limited to those same two words. The files are named exactly as before. The Plugins Library's scan read the old line as request data reaching a file name and listed it.
-- Fixed: on Zen Cart 3.0.0, Export and Remove stopped with an error page if one of the ticked accounts no longer existed, for example after it was removed in another tab. That account is now skipped. The list had already been saved, and the other accounts are removed as before.
+- Fixed: on Zen Cart 2.2.1 and later, Export and Remove stopped with an error page if one of the ticked accounts no longer existed, for example after it was removed in another tab. That account is now skipped. The list had already been saved, and the other accounts are removed as before.
 - Nothing else changes in how the plugin works or in the settings.
 
 ## 1.1.3 (2026-12-20)
