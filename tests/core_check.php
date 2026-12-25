@@ -105,6 +105,17 @@ $check('cookie expired', BotTriage::passCookieValid('198.51.100.7'), false);
 $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('2001:db8:aa:bb::1'), $exp);
 $check('cookie same /64', BotTriage::passCookieValid('2001:db8:aa:bb::99'), true);
 
+// English for wording a translation leaves out: missing keys defined, defined ones left alone.
+define('BT_TEST_ALREADY', 'translated');
+$btLangFile = tempnam(sys_get_temp_dir(), 'btl');
+file_put_contents($btLangFile, "<?php return ['BT_TEST_ALREADY' => 'english', 'BT_TEST_MISSING' => 'english %s'];");
+BotTriage::defineMissing($btLangFile);
+$check('defineMissing defines a key the translation left out', defined('BT_TEST_MISSING') ? constant('BT_TEST_MISSING') : null, 'english %s');
+$check('defineMissing leaves a translated key alone', BT_TEST_ALREADY, 'translated');
+BotTriage::defineMissing($btLangFile . '.gone');
+$check('defineMissing ignores a missing file', true, true);
+unlink($btLangFile);
+
 if ($fail > 0) {
     echo "FAIL: $fail of " . ($pass + $fail) . " core checks failed\n";
     exit(1);

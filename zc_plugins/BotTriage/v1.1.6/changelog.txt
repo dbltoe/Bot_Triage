@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.6 (2026-12-25)
+
+- Fixed: after a visitor passes the human check, the return address they're sent back to now refuses control characters. A return address with one now sends the visitor to the store's home page.
+- Fixed: on Zen Cart 1.5.8 and 2.0, an admin working in a language Bot Triage has no translation for got undefined-text warnings on every tab of Tools > Bot Triage (an error page on PHP 8), and the Bot Triage entries were missing from the admin menus. Any wording a translation leaves out is now shown in English.
+- Nothing else changes in how the plugin works or in the settings.
+
 ## 1.1.5 (2026-12-25)
 
 - New: an Add My Address to the Whitelist button on the Status tab, beside your address as Bot Triage sees it. It adds that address (an IPv6 address as its /64) to the whitelist and lifts any ban on it, so a store owner the storefront turned away can get back in from the admin, which Bot Triage never refuses. It isn't offered while Bot Triage is off, and it won't whitelist a proxy's address.

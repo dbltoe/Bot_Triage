@@ -105,7 +105,7 @@ BotTriage::defineTables();
             BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE k = '" . BotTriage::esc($key) . "' LIMIT 1");
             BotTriage::logEvent('passed', 'turnstile', $ip);
             $back = (string)($_POST['bt_return'] ?? '/');
-            if ($back === '' || $back[0] !== '/' || strpos($back, '//') === 0 || strpos($back, '\\') !== false) {
+            if ($back === '' || $back[0] !== '/' || strpos($back, '//') === 0 || strpos($back, '\\') !== false || preg_match('/[\x00-\x1F\x7F]/', $back)) {
                 $back = '/';   // same-site paths only: never an open redirect
             }
             header('Location: ' . $back, true, 303);

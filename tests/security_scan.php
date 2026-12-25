@@ -130,7 +130,16 @@ section('the gate\'s own pages');
 check('every value printed on the refused / check page is escaped', preg_match_all('~\. \$h\(~', $gate) >= 6 && preg_match('~echo [^;]*\. \$(?!h\()[a-z]~i', $gate) === 0);
 check('the check page loads only Cloudflare\'s script', substr_count($gate, '<script') === 2 && strpos($gate, '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>') !== false);
 check('after a passed check it returns to a same-site path only (no open redirect)',
-    strpos($gate, "if (\$back === '' || \$back[0] !== '/' || strpos(\$back, '//') === 0 || strpos(\$back, '\\\\') !== false) {") !== false);
+    strpos($gate, "if (\$back === '' || \$back[0] !== '/' || strpos(\$back, '//') === 0 || strpos(\$back, '\\\\') !== false || preg_match('/[\\x00-\\x1F\\x7F]/', \$back)) {") !== false);
+// The same guard, run: anything but a plain same-site path goes to the home page.
+$btGuard = static function (string $back): string {
+    if ($back === '' || $back[0] !== '/' || strpos($back, '//') === 0 || strpos($back, '\\') !== false || preg_match('/[\x00-\x1F\x7F]/', $back)) {
+        $back = '/';
+    }
+    return $back;
+};
+check('the return address refuses control characters, and keeps a plain path', $btGuard("/\t/example.com") === '/' && $btGuard("/x\r\nSet-Cookie: a=b") === '/'
+    && $btGuard("/\x7F") === '/' && $btGuard('//example.com') === '/' && $btGuard('/index.php?main_page=product_info&products_id=1') === '/index.php?main_page=product_info&products_id=1');
 check('the pass cookie is HttpOnly, SameSite=Lax, Secure on HTTPS, signed with HMAC', strpos($core, "'httponly' => true, 'samesite' => 'Lax'") !== false
     && strpos($core, "\$secure = (!empty(\$_SERVER['HTTPS']) && \$_SERVER['HTTPS'] !== 'off');") !== false && strpos($core, "hash_hmac('sha256'") !== false);
 check('the cookie is compared in constant time', strpos($core, 'hash_equals(') !== false);

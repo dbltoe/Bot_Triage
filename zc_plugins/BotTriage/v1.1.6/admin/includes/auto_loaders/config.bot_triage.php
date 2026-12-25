@@ -17,3 +17,9 @@ $autoLoadConfig[55][] = [
     'autoType' => 'init_script',
     'loadFile' => 'init_bot_triage_admin_realip.php',
 ];
+
+// Just after Zen Cart loads the admin's languages (65): English menu labels a translation leaves out.
+$autoLoadConfig[66][] = [
+    'autoType' => 'init_script',
+    'loadFile' => 'init_bot_triage_admin_language.php',
+];

@@ -23,6 +23,8 @@ require 'includes/application_top.php';
 if (!class_exists('BotTriage', false)) {
     require_once __DIR__ . '/../shared/BotTriage.php';
 }
+// English for any wording a translation leaves out (Zen Cart 1.5.8 and 2.0 have no fallback).
+BotTriage::defineMissing(__DIR__ . '/includes/languages/english/lang.bot_triage.php');
 BotTriage::defineTables();
 
 $btH = static function ($value) {

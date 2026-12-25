@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.1.5';
+        const VERSION = '1.1.6';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
@@ -816,6 +816,27 @@ if (!class_exists('BotTriage', false)) {
                 return (string)constant($key);
             }
             return (string)($strings[$key] ?? $key);
+        }
+
+        /**
+         * Defines, from the plugin's own English file, any wording a translation leaves out.
+         * Zen Cart 1.5.8 and 2.0 load a plugin's admin wording only from the admin's own
+         * language folder, with no English fallback. Wording already defined is left alone.
+         */
+        public static function defineMissing(string $file): void
+        {
+            $loaded = [];
+            if (is_file($file)) {
+                $loaded = include $file;
+            }
+            if (!is_array($loaded)) {
+                return;
+            }
+            foreach ($loaded as $key => $value) {
+                if (is_string($key) && !defined($key)) {
+                    define($key, (string)$value);
+                }
+            }
         }
 
         // ------------------------------------------------------------------ outside services
