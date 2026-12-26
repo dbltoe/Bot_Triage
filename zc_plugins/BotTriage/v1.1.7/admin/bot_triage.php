@@ -58,7 +58,7 @@ $btIsPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 // ---------------------------------------------------------------- actions (POST only)
 
 if ($btIsPost && $btAction === 'unban') {
-    $btKey = trim((string)($_POST['k'] ?? ''));
+    $btKey = trim(BotTriage::reqString($_POST['k'] ?? ''));
     if ($btKey !== '' && strlen($btKey) <= 45) {
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE k = '" . BotTriage::esc($btKey) . "' LIMIT 1");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_COUNTERS . " WHERE k = '" . BotTriage::esc($btKey) . "' LIMIT 1");
@@ -116,7 +116,7 @@ if ($btIsPost && $btAction === 'save_lists') {
     $btSkipped = [];
     foreach (['BOT_TRIAGE_WHITELIST' => 'whitelist', 'BOT_TRIAGE_BLOCKLIST' => 'blocklist'] as $btCfg => $btField) {
         $btClean = [];
-        foreach (preg_split('/[\s,;]+/', html_entity_decode((string)($_POST[$btField] ?? ''), ENT_QUOTES, 'UTF-8')) ?: [] as $btEntry) {
+        foreach (preg_split('/[\s,;]+/', html_entity_decode(BotTriage::reqString($_POST[$btField] ?? ''), ENT_QUOTES, 'UTF-8')) ?: [] as $btEntry) {
             if ($btEntry === '') {
                 continue;
             }
@@ -150,7 +150,7 @@ if ($btIsPost && ($btAction === 'save_blocks' || $btAction === 'refresh_blocks')
     if ($btAction === 'save_blocks') {
         $btSkipped = [];
         foreach (['country' => 'BOT_TRIAGE_BLOCKED_COUNTRIES', 'network' => 'BOT_TRIAGE_BLOCKED_NETWORKS'] as $btKind => $btCfg) {
-            [$btCodes, $btBad] = BotTriage::parseCodes(html_entity_decode((string)($_POST[$btKind . '_codes'] ?? ''), ENT_QUOTES, 'UTF-8'), $btKind);
+            [$btCodes, $btBad] = BotTriage::parseCodes(html_entity_decode(BotTriage::reqString($_POST[$btKind . '_codes'] ?? ''), ENT_QUOTES, 'UTF-8'), $btKind);
             $btSkipped = array_merge($btSkipped, $btBad);
             $btSaveCfg($btCfg, implode(', ', $btKind === 'country' ? $btCodes : array_map(static function ($c) {
                 return 'AS' . $c;

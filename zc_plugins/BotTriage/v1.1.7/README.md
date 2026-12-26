@@ -1,12 +1,12 @@
 # Bot Triage
 
-Version 1.1.6 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.1.7 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
 ## What It Does
 
-- **Finds the real visitor address.** Behind Cloudflare or another proxy, Bot Triage believes forwarded address headers only from that proxy. From anyone else it removes them, so nobody can fake an address to slip past a limit or get someone else banned. On Zen Cart 1.5.8 through 2.2 this also fixes the address Zen Cart itself records on orders and in Who's Online.
+- **Finds the real visitor address.** Behind Cloudflare or another proxy, Bot Triage believes forwarded address headers only from that proxy. From anyone else it removes them, so nobody can fake an address to slip past a limit or get someone else banned. On Zen Cart 1.5.8 through 2.2.2 this also fixes the address Zen Cart itself records on orders and in Who's Online.
 - **Limits how fast one address can ask for pages.** The defaults are more than 20 page requests in 10 seconds, or more than 60 in a minute. They come from a week of a real store's traffic, where the busiest real buyer made 11 and 20. Calls to ajax.php (instant search, One Page Checkout) have their own, higher limits (more than 60 in 10 seconds, or more than 120 in a minute) and never count against the page limits.
 - **Bans for a while.** An address that crosses a limit is refused for 30 minutes, or sent to a human check if you use Cloudflare Turnstile.
 - **Lets search engines through, verified.** Google, Bing, Apple and DuckDuckGo are recognized by the address lists they publish themselves. A browser name alone never gets anyone through.
@@ -90,7 +90,7 @@ Tools > Bot Triage has six tabs:
 
 ## Behind Cloudflare or a Proxy
 
-Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy's addresses. On Zen Cart 2.3 and 3.0, Zen Cart decides the visitor address before any plugin runs, so also add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. The Status tab warns you when that's missing.
+Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy's addresses. On Zen Cart 2.2.3 and later, Zen Cart decides the visitor address before any plugin runs, so also add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. The Status tab warns you when that's missing.
 
 ## If You're Locked Out
 

@@ -104,6 +104,18 @@ $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('198.51.100.7'), time()
 $check('cookie expired', BotTriage::passCookieValid('198.51.100.7'), false);
 $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('2001:db8:aa:bb::1'), $exp);
 $check('cookie same /64', BotTriage::passCookieValid('2001:db8:aa:bb::99'), true);
+// A request value sent as a list counts as empty, with nothing logged.
+$btWarned = [];
+set_error_handler(static function ($no, $str) use (&$btWarned) { $btWarned[] = $str; return true; });
+$_COOKIE['bt_pass'] = ['x', 'y'];
+$check('cookie sent as a list: not valid', BotTriage::passCookieValid('198.51.100.7'), false);
+$check('reqString keeps text', BotTriage::reqString('abc'), 'abc');
+$check('reqString: a list is empty', BotTriage::reqString(['a']), '');
+$check('reqString: a list takes the default', BotTriage::reqString(['a'], '/'), '/');
+$check('reqString: a missing value is empty', BotTriage::reqString(null), '');
+restore_error_handler();
+$check('a list-valued cookie logs nothing', $btWarned, []);
+unset($_COOKIE['bt_pass']);
 
 // English for wording a translation leaves out: missing keys defined, defined ones left alone.
 define('BT_TEST_ALREADY', 'translated');

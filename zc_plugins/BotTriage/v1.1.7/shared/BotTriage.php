@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.1.6';
+        const VERSION = '1.1.7';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
@@ -189,9 +189,9 @@ if (!class_exists('BotTriage', false)) {
          *
          * - From a trusted proxy: the client is CF-Connecting-IP (Cloudflare mode) or X-Forwarded-For
          *   walked from the right past trusted hops. REMOTE_ADDR and X-Forwarded-For are both set to
-         *   that one address (deleting X-Forwarded-For would break 2.3/3.0 stores that set
+         *   that one address (deleting X-Forwarded-For would break 2.2.3-and-later stores that set
          *   TRUSTED_PROXIES; spike S2), and the other forwarded headers are removed.
-         * - From anyone else: every forwarded header is removed, so core on 1.5.8 to 2.2 can't be
+         * - From anyone else: every forwarded header is removed, so core on 1.5.8 to 2.2.2 can't be
          *   fooled by one.
          * The answer is also kept in $_SERVER['BOT_TRIAGE_CLIENT_IP'] for Bot Triage's own later checks.
          */
@@ -747,6 +747,17 @@ if (!class_exists('BotTriage', false)) {
             return self::db()->prepare_input($value);
         }
 
+        /**
+         * A request value as text. A value sent in any other form (a list, say) counts as
+         * $default, so it never reaches a string cast.
+         *
+         * @param mixed $value
+         */
+        public static function reqString($value, string $default = ''): string
+        {
+            return is_string($value) ? $value : $default;
+        }
+
         public static function truncate(string $value, int $max): string
         {
             return function_exists('mb_substr') ? mb_substr($value, 0, $max) : substr($value, 0, $max);
@@ -1000,7 +1011,7 @@ if (!class_exists('BotTriage', false)) {
 
         public static function passCookieValid(string $ip): bool
         {
-            $value = (string)($_COOKIE['bt_pass'] ?? '');
+            $value = self::reqString($_COOKIE['bt_pass'] ?? '');
             $parts = explode('.', $value, 2);
             if (self::hmacKey() === '' || count($parts) !== 2 || !ctype_digit($parts[0]) || (int)$parts[0] < time()) {
                 return false;

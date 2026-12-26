@@ -23,9 +23,9 @@ Zen Cart 1.5.8 through 3.0.0, on PHP 7.4 through 8.5, from one codebase. Every s
 
 ## Behind a Proxy
 
-On 1.5.8 through 2.2, Zen Cart believes the leftmost `X-Forwarded-For` address, which any visitor can fake. Bot Triage settles the real address before sessions start and removes any forwarded header it doesn't believe, so all of Zen Cart sees the corrected address.
+On 1.5.8 through 2.2.2, Zen Cart believes the leftmost `X-Forwarded-For` address, which any visitor can fake. Bot Triage settles the real address before sessions start and removes any forwarded header it doesn't believe, so all of Zen Cart sees the corrected address.
 
-On 2.3 and 3.0, Zen Cart records the address itself before any plugin runs, using its own `TRUSTED_PROXIES` setting. Bot Triage's checks still use the right address. For Zen Cart's records to match, add your proxy's addresses to `TRUSTED_PROXIES` (see INSTALL.md). The Status tab warns you when that's missing.
+On 2.2.3 and later, Zen Cart records the address itself before any plugin runs, using its own `TRUSTED_PROXIES` setting. Bot Triage's checks still use the right address. For Zen Cart's records to match, add your proxy's addresses to `TRUSTED_PROXIES` (see INSTALL.md). The Status tab warns you when that's missing.
 
 ## Other Plugins
 

@@ -86,7 +86,7 @@ class zcObserverBotTriageSignup extends base
             return;
         }
         $network = BotTriage::network($ip);
-        $email = BotTriage::truncate(trim((string)($_POST['email_address'] ?? '')), 96);
+        $email = BotTriage::truncate(trim(BotTriage::reqString($_POST['email_address'] ?? '')), 96);
 
         $reason = '';
         $datacenter = '';

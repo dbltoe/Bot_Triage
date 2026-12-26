@@ -51,7 +51,7 @@ $btLinks =
     . '</div>';
 
 return [
-    'pluginVersion' => 'v1.1.6',
+    'pluginVersion' => 'v1.1.7',
     'pluginName' => 'Bot Triage',
     'pluginDescription' =>
         'Stops fake-cart and flood bots before they cost your store a session: per-address rate limits and bans '

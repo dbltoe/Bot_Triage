@@ -100,11 +100,11 @@ BotTriage::defineTables();
 
     // 1. The check page posted back.
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['bt_challenge']) && BotTriage::challengeAvailable()) {
-        if (BotTriage::verifyTurnstile((string)($_POST['cf-turnstile-response'] ?? ''), $ip)) {
+        if (BotTriage::verifyTurnstile(BotTriage::reqString($_POST['cf-turnstile-response'] ?? ''), $ip)) {
             BotTriage::setPassCookie($ip);
             BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE k = '" . BotTriage::esc($key) . "' LIMIT 1");
             BotTriage::logEvent('passed', 'turnstile', $ip);
-            $back = (string)($_POST['bt_return'] ?? '/');
+            $back = BotTriage::reqString($_POST['bt_return'] ?? '/', '/');
             if ($back === '' || $back[0] !== '/' || strpos($back, '//') === 0 || strpos($back, '\\') !== false || preg_match('/[\x00-\x1F\x7F]/', $back)) {
                 $back = '/';   // same-site paths only: never an open redirect
             }

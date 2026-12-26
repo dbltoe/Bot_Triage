@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.7 (2026-12-26)
+
+- Fixed: request values sent in an unexpected form no longer log PHP warnings. Bot Triage now treats any such value as empty, on the storefront and on its admin page.
+- Docs: Zen Cart 2.2.3, like 2.3 and 3.0, decides the visitor address itself and reads `TRUSTED_PROXIES`. The README and docs said this was only 2.3 and 3.0; they now say 2.2.3 and later.
+- Nothing else changes in how the plugin works or in the settings.
+
 ## 1.1.6 (2026-12-25)
 
 - Fixed: after a visitor passes the human check, the return address they're sent back to now refuses control characters. A return address with one now sends the visitor to the store's home page.

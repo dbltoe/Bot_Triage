@@ -145,6 +145,13 @@ check('the pass cookie is HttpOnly, SameSite=Lax, Secure on HTTPS, signed with H
 check('the cookie is compared in constant time', strpos($core, 'hash_equals(') !== false);
 check('the refused and check pages are never indexed or cached', strpos($gate, "header('X-Robots-Tag: noindex');") !== false && strpos($gate, "header('Cache-Control: no-store');") !== false);
 
+section('request values sent as a list');
+check('no request value is cast with (string): each goes through BotTriage::reqString()', bt_scan($code, '~\(string\)\s*\(?\s*\$_(GET|POST|COOKIE|REQUEST)\b~') === []);
+check('the cookie, the check page, the signup email and the admin fields use reqString()', substr_count($core, 'self::reqString($_COOKIE[\'bt_pass\']') === 1
+    && substr_count($gate, 'BotTriage::reqString($_POST[') === 2 && substr_count($admin, 'BotTriage::reqString($_POST[') === 3
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'BotTriage::reqString($_POST[\'email_address\']') !== false);
+check('a list-valued return address goes home', strpos($gate, 'BotTriage::reqString($_POST[\'bt_return\'] ?? \'/\', \'/\')') !== false);
+
 section('the admin page');
 check('a direct request gets an empty 404, then application_top does the login check', strpos($admin, "if (!defined('IS_ADMIN_FLAG')) {\n    http_response_code(404);\n    exit;\n}\nrequire 'includes/application_top.php';") !== false);
 preg_match_all("~\\\$btAction === '([a-z_]+)'~", $admin, $am);

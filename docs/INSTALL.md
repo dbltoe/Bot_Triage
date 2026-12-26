@@ -8,7 +8,7 @@
 
 ## Install
 
-1. Upload `zc_plugins/BotTriage/v1.1.6/` to your store's `zc_plugins/BotTriage/v1.1.6/`.
+1. Upload `zc_plugins/BotTriage/v1.1.7/` to your store's `zc_plugins/BotTriage/v1.1.7/`.
 2. Admin > Modules > Plugin Manager > Bot Triage > **Install**.
 3. Open **Configuration > Bot Triage** (the **Settings** button in the plugin's Plugin Manager panel goes there too) and check two things:
    - **Proxy in Front of This Store.** If your store runs through Cloudflare, set it to cloudflare. If it's behind another proxy or load balancer, set it to custom and list that proxy's addresses under **Custom Proxy Addresses**. If you're not sure, open Tools > Bot Triage first: the Status tab shows your address as Bot Triage sees it. If that isn't your own address, there's a proxy in front of the store.
@@ -26,15 +26,15 @@ Bot Triage installs in **Watch mode**. It records what it would refuse, under To
 
 You can go back to watch at any time. Bans already set run out on their own (30 minutes by default), or lift them from the Bans tab.
 
-## Behind Cloudflare on Zen Cart 2.3 and 3.0
+## Behind Cloudflare on Zen Cart 2.2.3 and Later
 
-Zen Cart 2.3 and 3.0 decide the visitor's address themselves, before any plugin runs. Bot Triage's own checks always use the right address, but for Zen Cart's records (orders, Who's Online) to be right too, add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. For Cloudflare, that's the list at https://www.cloudflare.com/ips/ (CIDR ranges are fine):
+Zen Cart 2.2.3 and later decide the visitor's address themselves, before any plugin runs. Bot Triage's own checks always use the right address, but for Zen Cart's records (orders, Who's Online) to be right too, add your proxy's addresses to `TRUSTED_PROXIES` in `includes/configure.php`. For Cloudflare, that's the list at https://www.cloudflare.com/ips/ (CIDR ranges are fine):
 
 ```
 define('TRUSTED_PROXIES', ['173.245.48.0/20', '103.21.244.0/22', '2400:cb00::/32']);
 ```
 
-That example is shortened; use Cloudflare's full list. The Status tab warns you when the proxy setting is on and `TRUSTED_PROXIES` is empty. On Zen Cart 1.5.8 through 2.2, Bot Triage fixes the address for all of Zen Cart, so there's nothing to add.
+That example is shortened; use Cloudflare's full list. The Status tab warns you when the proxy setting is on and `TRUSTED_PROXIES` is empty. On Zen Cart 1.5.8 through 2.2.2, Bot Triage fixes the address for all of Zen Cart, so there's nothing to add.
 
 ## Working With Other Plugins
 
