@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.9 (2026-12-27)
+
+- New: daily limits on Contact Us and Ask a Question messages, both forms counted together: 5 from one address and 20 from one network (IPv4 /24, IPv6 /48). The page limits never caught a bot that sends one message every few minutes. Over a limit, in enforce mode, the message isn't sent and the visitor is told so; in watch mode it's only recorded, on the Activity tab. Only messages the store really sends are counted.
+- Two new settings, Messages per Address per Day and Messages per Network per Day. 0 turns either one off. On a store already in enforce mode, both limits apply as soon as you upgrade.
+- One new table holds the counts for two days: the address, its network, the form and the time, never the message or the sender.
+
 ## 1.1.8 (2026-12-26)
 
 - New: Bot Triage never counts, checks or refuses the addresses in Zen Cart's own Down For Maintenance (exclude this IP-Address) setting (Configuration > Website Maintenance). If your address is already there, you don't need to whitelist it, and the Status tab says so. A proxy's address on that list is ignored, since it would let everyone behind the proxy through.

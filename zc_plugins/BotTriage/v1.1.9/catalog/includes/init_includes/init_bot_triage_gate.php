@@ -195,6 +195,7 @@ BotTriage::defineTables();
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_BANS . " WHERE expires < $now LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_EVENTS . " WHERE created_at < DATE_SUB(NOW(), INTERVAL $days DAY) LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_DEFERRALS . " WHERE occurred_at < DATE_SUB(NOW(), INTERVAL 2 DAY) LIMIT 500");
+        BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_MESSAGES . " WHERE created_at < DATE_SUB(NOW(), INTERVAL 2 DAY) LIMIT 500");
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_IPINFO . " WHERE checked_at < DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 500");
         $signupDays = BotTriage::num('BOT_TRIAGE_SIGNUP_KEEP_DAYS', 90, 1);
         BotTriage::q("DELETE FROM " . TABLE_BOT_TRIAGE_SIGNUPS . " WHERE created_at < DATE_SUB(NOW(), INTERVAL $signupDays DAY) LIMIT 500");

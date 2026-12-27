@@ -2,7 +2,7 @@
 
 ## Changing What Visitors Read
 
-Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.1.8/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
+Bot Triage's visitor-facing wording is in `zc_plugins/BotTriage/v1.1.9/catalog/includes/languages/english/extra_definitions/lang.bot_triage.php`. Don't edit that file: an upgrade replaces it. Instead, define the ones you want to change in a file of your own that Zen Cart loads early, for example `includes/extra_configures/bot_triage_wording.php`:
 
 ```
 <?php
@@ -24,10 +24,11 @@ Your wording wins on every page, including the refused and human-check pages tha
 | BOT_TRIAGE_SIGNUP_TOO_MANY | On the create-account form, over a daily signup cap |
 | BOT_TRIAGE_SIGNUP_RELOAD | On the create-account form, when it was sent without being loaded first, or too soon after (Signup Form Seconds) |
 | BOT_TRIAGE_SIGNUP_BLOCKED | On the create-account form, from a country or network you've blocked |
+| BOT_TRIAGE_MESSAGE_TOO_MANY | On the Contact Us and Ask a Question forms, over a daily message limit |
 | BOT_TRIAGE_NOT_AVAILABLE_TITLE | Title of the "Not Available" page (a country or network blocked on the whole storefront) |
 | BOT_TRIAGE_NOT_AVAILABLE_TEXT | Text of the "Not Available" page |
 
-Bot Triage ships English only. A store in another language can define all twelve the same way.
+Bot Triage ships English only. A store in another language can define all thirteen the same way.
 
 ## The Refused and Human-Check Pages
 

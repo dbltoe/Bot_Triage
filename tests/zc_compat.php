@@ -51,6 +51,7 @@ check('storefront: cart guards at 139', bt_breakpoints($cat, 'init_bot_triage_ca
 check('admin: real visitor address at 55', bt_breakpoints($adm, 'init_bot_triage_admin_realip.php') === [55]);
 check('the signup observer is found by name (auto.), with no auto_loader entry that would load it twice',
     is_file($PLUGIN . '/catalog/includes/classes/observers/auto.bot_triage_signup.php') && stripos((string)file_get_contents($cat), 'bot_triage_signup') === false);
+check('and so is the message observer', is_file($PLUGIN . '/catalog/includes/classes/observers/auto.bot_triage_messages.php') && stripos((string)file_get_contents($cat), 'bot_triage_messages') === false);
 
 section('source rules (PHP 7.4 floor; nothing PHP 8.1 to 8.5 deprecates)');
 $code = '';
@@ -103,6 +104,19 @@ foreach ($available as $branch => $dir) {
     $adminCore = $dir . '/admin/includes/auto_loaders/config.core.php';
     $coreBps = bt_all_breakpoints($core);
     $adminBps = bt_all_breakpoints($adminCore);
+
+    // The two message forms: $error and $antiSpam set, then the check, then core's decision, then
+    // ..._ACTION just before the email. Both pages show the 'contact' messages.
+    foreach (['contact_us' => 'CONTACT_US', 'ask_a_question' => 'ASK_A_QUESTION'] as $form => $event) {
+        $page = (string)@file_get_contents("$dir/includes/modules/pages/$form/header_php.php");
+        $at = array_map(static function ($needle) use ($page) {
+            return strpos($page, $needle);
+        }, ['$error = false;', '$antiSpam = ', "notify('NOTIFY_{$event}_CAPTCHA_CHECK'", preg_match('~\$error ={2,3} false~i', $page, $em) === 1 ? $em[0] : '$error === false', "notify('NOTIFY_{$event}_ACTION'", 'zen_mail(']);
+        $sorted = $at;
+        sort($sorted);
+        check("$form: the check runs before core decides, and the count only when the email goes out", !in_array(false, $at, true) && array_values($at) === $sorted
+            && strpos((string)@file_get_contents("$dir/includes/templates/template_default/templates/tpl_{$form}_default.php"), "\$messageStack->output('contact')") !== false);
+    }
 
     // Storefront order: settings (and functions) before 64, sessions after 65, cart handler after 139.
     $read = bt_breakpoints($core, 'init_db_config_read.php');

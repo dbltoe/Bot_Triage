@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.1.8';
+        const VERSION = '1.1.9';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
@@ -52,6 +52,7 @@ if (!class_exists('BotTriage', false)) {
                 'TABLE_BOT_TRIAGE_EVENTS' => 'bot_triage_events',
                 'TABLE_BOT_TRIAGE_DEFERRALS' => 'bot_triage_deferrals',
                 'TABLE_BOT_TRIAGE_SIGNUPS' => 'bot_triage_signups',
+                'TABLE_BOT_TRIAGE_MESSAGES' => 'bot_triage_messages',
                 'TABLE_BOT_TRIAGE_IPINFO' => 'bot_triage_ipinfo',
                 'TABLE_BOT_TRIAGE_BLOCK_SOURCES' => 'bot_triage_block_sources',
                 'TABLE_BOT_TRIAGE_BLOCK_RANGES' => 'bot_triage_block_ranges',
@@ -278,7 +279,7 @@ if (!class_exists('BotTriage', false)) {
             return (string)inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
         }
 
-        /** The signup-cap network: IPv4 /24 or IPv6 /48. */
+        /** The network the daily signup and message limits count: IPv4 /24 or IPv6 /48. */
         public static function network(string $ip): string
         {
             $bin = @inet_pton($ip);

@@ -24,7 +24,7 @@ In watch mode, steps 3, 5 and 6 only record what they would have done.
 | Setting | Default | Notes |
 |---|---|---|
 | Enable Bot Triage? | true | false switches every check off without uninstalling. Your lists and records are kept. |
-| Mode | watch | watch records what would be refused and refuses nothing. enforce refuses (or sends to the human check) for real. Signup rules follow the same mode. |
+| Mode | watch | watch records what would be refused and refuses nothing. enforce refuses (or sends to the human check) for real. The signup rules and message limits follow the same mode. |
 
 ### The Visitor's Address
 
@@ -107,6 +107,19 @@ These rules check every form that creates an account: the Create Account page, t
 
 **Suspect Accounts** (Tools > Bot Triage) lists accounts with no orders, two or fewer logins, and a flag: opened from a hosting network, or over a cap, while Bot Triage was watching; or three or more saved addresses, which also finds accounts made before Bot Triage was installed. Tick the ones you want and click **Export Selected**, or **Export and Remove Selected**. Removing always saves a CSV of those accounts to your logs folder first, and skips any account that has placed an order since the list was drawn. A removed account's archived emails (when Email Archiving is on) are deleted with it. The signup flags only cover signups made while Bot Triage was installed.
 
+### Contact Us and Ask a Question
+
+| Setting | Default | Notes |
+|---|---|---|
+| Messages per Address per Day | 5 | Contact Us and Ask a Question messages, counted together, that one address may send in 24 hours. 0 is no limit. |
+| Messages per Network per Day | 20 | The same messages from one network (IPv4 /24, IPv6 /48) in 24 hours, for spam spread over neighboring addresses. 0 is no limit. |
+
+The page limits don't stop a bot that sends one message every few minutes; these do. Only messages the store really sends are counted, so a customer who mistypes an email address doesn't use one up. IPv6 visitors are counted per /64 network, as they are for the page limits.
+
+Over a limit, in enforce mode, the message isn't sent. The form comes back with a note saying so, and asks the visitor to try tomorrow or contact you another way. The Activity tab lists each one as message_refused (message_would_refuse in watch mode), with the form and the counts. Whitelisted addresses, and those in Down For Maintenance (exclude this IP-Address), are never limited or counted.
+
+These limits don't ban anyone: the visitor can go on browsing and ordering. They won't catch spam that sends only a message or two from each of many unrelated addresses; a captcha such as the free Cloudflare Turnstile plugin helps there. **Raise the limits** if many of your customers write to you from one office, school or mobile network: everyone behind a shared address counts as one.
+
 ### AbuseIPDB
 
 | Setting | Default | Notes |
@@ -122,7 +135,7 @@ A report goes out only when all of these are true:
 - It's a public address, and it hasn't been reported in the last 24 hours.
 - The visitor crossed a limit and, if the human check is available, ignored or failed it and kept going. Without the human check, crossing a limit is the confirmation.
 
-Block-list, blocked-country, blocked-network and signup refusals are never reported. Reporting sends the visitor's address and a one-line reason to AbuseIPDB, which publishes reports; mention it in your privacy policy if you switch it on.
+Block-list, blocked-country, blocked-network, signup and message refusals are never reported. Reporting sends the visitor's address and a one-line reason to AbuseIPDB, which publishes reports; mention it in your privacy policy if you switch it on.
 
 ### Housekeeping
 
@@ -132,7 +145,7 @@ Block-list, blocked-country, blocked-network and signup refusals are never repor
 | Keep Signup Records (Days) | 90 | Signup attempt records (address, network, email address) older than this are removed. |
 | Human Check Key | (generated) | Signs the human-check pass cookie. Generated at install; changing it ends every current pass. There's no need to change it. |
 
-Old records are removed a few hundred at a time during normal traffic, so there's no cron job to set up.
+Message counts (the address, its network, the form and the time, never the message or the sender) are kept for two days. Old records are removed a few hundred at a time during normal traffic, so there's no cron job to set up.
 
 ## The Status Tab
 

@@ -1,7 +1,7 @@
 <?php
 /**
- * The Plugin Manager installer: eight tables (counters in MEMORY only when the server offers it),
- * 30 settings that never overwrite what the store owner chose, the settings group, both admin
+ * The Plugin Manager installer: nine tables (counters in MEMORY only when the server offers it),
+ * 32 settings that never overwrite what the store owner chose, the settings group, both admin
  * pages, the panel description, and an uninstall that leaves nothing behind.
  */
 
@@ -72,13 +72,13 @@ function bt_db($memorySupport, $groupId = 106)
     return $db;
 }
 
-$tables = ['bot_triage_counters', 'bot_triage_bans', 'bot_triage_events', 'bot_triage_deferrals', 'bot_triage_signups', 'bot_triage_ipinfo',
+$tables = ['bot_triage_counters', 'bot_triage_bans', 'bot_triage_events', 'bot_triage_deferrals', 'bot_triage_signups', 'bot_triage_messages', 'bot_triage_ipinfo',
     'bot_triage_block_sources', 'bot_triage_block_ranges'];
 $keys = ['BOT_TRIAGE_STATUS', 'BOT_TRIAGE_MODE', 'BOT_TRIAGE_PROXY_MODE', 'BOT_TRIAGE_PROXY_CUSTOM', 'BOT_TRIAGE_BURST_LIMIT',
     'BOT_TRIAGE_MINUTE_LIMIT', 'BOT_TRIAGE_AJAX_LIMIT', 'BOT_TRIAGE_AJAX_MINUTE_LIMIT', 'BOT_TRIAGE_BAN_MINUTES', 'BOT_TRIAGE_ON_LIMIT', 'BOT_TRIAGE_PASS_MINUTES',
     'BOT_TRIAGE_WHITELIST', 'BOT_TRIAGE_BLOCKLIST', 'BOT_TRIAGE_BLOCKED_COUNTRIES', 'BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE',
     'BOT_TRIAGE_BLOCKED_NETWORKS', 'BOT_TRIAGE_BLOCKED_NETWORKS_SCOPE', 'BOT_TRIAGE_BUYNOW_GUARD', 'BOT_TRIAGE_GUEST_CART_LINES', 'BOT_TRIAGE_SIGNUP_NETWORK',
-    'BOT_TRIAGE_SIGNUP_MAX_PER_IP', 'BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', 'BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'BOT_TRIAGE_ABUSEIPDB_REPORT',
+    'BOT_TRIAGE_SIGNUP_MAX_PER_IP', 'BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', 'BOT_TRIAGE_MESSAGE_MAX_PER_IP', 'BOT_TRIAGE_MESSAGE_MAX_PER_NETWORK', 'BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'BOT_TRIAGE_ABUSEIPDB_REPORT',
     'BOT_TRIAGE_ABUSEIPDB_REPORT_CAP', 'BOT_TRIAGE_KEEP_DAYS', 'BOT_TRIAGE_SIGNUP_KEEP_DAYS', 'BOT_TRIAGE_SECRET'];
 
 /** The value an INSERT IGNORE gives a key (the third quoted value in the VALUES list). */
@@ -97,7 +97,7 @@ $db = bt_db('YES');
 $ok = (new ScriptedInstaller($db, new BtErrors()))->doInstall();
 check('install succeeds', $ok === true);
 $creates = $db->matching('CREATE TABLE IF NOT EXISTS');
-check('eight tables, each CREATE TABLE IF NOT EXISTS', count($creates) === 8);
+check('nine tables, each CREATE TABLE IF NOT EXISTS', count($creates) === 9);
 foreach ($tables as $t) {
     check("$t is created through its TABLE_ constant (with the store's prefix)", count($db->matching('CREATE TABLE IF NOT EXISTS zen_' . $t . ' (')) === 1);
 }
@@ -107,7 +107,11 @@ check('counters hold all four windows: page 10 s and minute, ajax 10 s and minut
 check('no old counters table found, so nothing is dropped', $db->matching('DROP') === []);
 check('every other table is InnoDB', count(array_filter($creates, static function ($s) {
     return strpos($s, 'ENGINE=InnoDB') !== false;
-})) === 7);
+})) === 8);
+$messages = $db->matching('CREATE TABLE IF NOT EXISTS zen_bot_triage_messages')[0] ?? '';
+check('the message counts hold the address, network, form and time, and nothing about the message or its sender',
+    preg_match('~\(\s*id INT.*ip_key VARCHAR\(45\).*network VARCHAR.*form VARCHAR.*created_at DATETIME.*KEY idx_bt_network \(network, created_at\)~', $messages) === 1
+    && preg_match('~email|name|enquiry|phone~i', $messages) === 0);
 $ranges = $db->matching('CREATE TABLE IF NOT EXISTS zen_bot_triage_block_ranges')[0] ?? '';
 check('blocked-country/network ranges are 16-byte addresses keyed for "last range starting at or below"',
     preg_match('~ip_from BINARY\(16\) NOT NULL,\s*ip_to BINARY\(16\) NOT NULL,.*PRIMARY KEY \(kind, ip_from\)~s', $ranges) === 1);
@@ -116,7 +120,9 @@ check('the deferrals table has the columns AbuseIPDB reads (ip, decision, reason
     preg_match('~\(\s*ip VARCHAR.*decision VARCHAR.*reason VARCHAR.*occurred_at DATETIME.*defer_count INT~', $deferrals) === 1);
 
 $inserts = $db->matching('INSERT IGNORE INTO zen_configuration ');
-check('30 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 30);
+check('32 settings, each INSERT IGNORE so a saved value survives', count($inserts) === 32);
+check('the message limits install at 5 per address and 20 per network',
+    bt_inserted_value($inserts, 'BOT_TRIAGE_MESSAGE_MAX_PER_IP') === '5' && bt_inserted_value($inserts, 'BOT_TRIAGE_MESSAGE_MAX_PER_NETWORK') === '20');
 check('no country or network is blocked at install, and both lists apply to signups only until the owner says otherwise',
     bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_COUNTRIES') === '' && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_NETWORKS') === ''
     && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE') === 'signups' && bt_inserted_value($inserts, 'BOT_TRIAGE_BLOCKED_NETWORKS_SCOPE') === 'signups');
@@ -219,13 +225,44 @@ check('and stops there: no settings, no pages', $db->matching('INSERT IGNORE INT
 section('upgrade');
 $db = bt_db('YES');
 (new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.0');
-check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 8 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 30);
+check('an upgrade re-runs the idempotent install: tables IF NOT EXISTS, settings INSERT IGNORE', count($db->matching('CREATE TABLE IF NOT EXISTS')) === 9 && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 32);
 check('it drops and deletes nothing', $db->matching('DROP') === [] && $db->matching('DELETE') === []);
 $db = bt_db('YES');
 (new ScriptedInstaller($db, new BtErrors()))->doUpgrade('v1.0.1');
 check('from v1.0.1: the settings 1.1.0 added (Signup Form Seconds, Refuse Signups Quietly) go in, the rest kept by INSERT IGNORE',
     count($db->matching("'BOT_TRIAGE_SIGNUP_MIN_SECONDS'")) >= 1 && count($db->matching("'BOT_TRIAGE_SIGNUP_QUIET'")) >= 1
-    && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 30 && $db->matching('DROP') === []);
+    && count($db->matching('INSERT IGNORE INTO zen_configuration ')) === 32 && $db->matching('DROP') === []);
+
+section('upgrading while the old version\'s BotTriage class is loaded');
+// Plugin Manager's upgrade runs on an admin page that has already loaded the old version's
+// shared/BotTriage.php, so the installer must not need anything only the new class knows.
+$installerFile = bt_plugin_dir() . '/Installer/ScriptedInstaller.php';
+$out = bt_child('require ' . var_export(__DIR__ . '/_bootstrap.php', true) . ';'
+    . 'define("IS_ADMIN_FLAG", true); define("DB_PREFIX", "zen_"); define("TABLE_CONFIGURATION", "zen_configuration"); define("TABLE_CONFIGURATION_GROUP", "zen_configuration_group");'
+    . 'function zen_register_admin_page() {} function zen_deregister_admin_pages() {}'
+    . 'class BotTriage { const VERSION = "1.0.0"; public static function defineTables(): void { if (!defined("TABLE_BOT_TRIAGE_BANS")) { define("TABLE_BOT_TRIAGE_BANS", DB_PREFIX . "bot_triage_bans"); } } }'
+    . 'class BtErrors { public function addError($s, $m, $f = false, $fr = "") {} }'
+    . 'BotTriage::defineTables();'
+    . 'require ' . var_export(__DIR__ . '/stubs/ScriptedInstallerBase.inc', true) . '; require ' . var_export($installerFile, true) . ';'
+    . '$db = new BtDb(); $db->answers = ["configuration_group_title" => [["configuration_group_id" => 106]]]; $GLOBALS["db"] = $db;'
+    . '$ok = (new ScriptedInstaller($db, new BtErrors()))->doUpgrade("v1.0.0");'
+    . '$made = []; foreach ($db->matching("CREATE TABLE IF NOT EXISTS") as $s) { preg_match("~EXISTS (\\S+) ~", $s, $m); $made[] = $m[1]; } sort($made);'
+    . 'echo ($ok === true ? "OK " : "FAILED ") . implode(",", $made);');
+$want = array_map(static function ($t) {
+    return 'zen_' . $t;
+}, $tables);
+sort($want);
+check('every table is still made, with no warning', $out === 'OK ' . implode(',', $want));
+if ($out !== 'OK ' . implode(',', $want)) {
+    echo '          ' . substr($out, 0, 400) . "\n";
+}
+check('the installer never uses the BotTriage class', preg_match('~BotTriage::|shared/BotTriage~', (string)preg_replace('~/\*.*?\*/|//[^\n]*~s', '', (string)file_get_contents($installerFile))) === 0);
+require_once bt_plugin_dir() . '/shared/BotTriage.php';
+preg_match_all("~'(TABLE_BOT_TRIAGE_[A-Z_]+)' => '([a-z_]+)'~", (string)file_get_contents(bt_plugin_dir() . '/shared/BotTriage.php'), $classTables);
+check('its table list and names match the class\'s', $classTables[1] !== [] && array_diff($classTables[1], ScriptedInstaller::TABLES) === [] && array_diff(ScriptedInstaller::TABLES, $classTables[1]) === []
+    && array_map('constant', $classTables[1]) === array_map(static function ($t) {
+        return 'zen_' . $t;
+    }, $classTables[2]));
 
 section('a counters table from before the per-minute ajax window');
 $columns = static function (array $names) {
@@ -264,6 +301,6 @@ $saved = $db->matching('UPDATE zen_plugin_control SET description');
 check('the panel description is saved again, now without the Settings button', count($saved) === 1 && strpos($saved[0], 'Settings</a>') === false && strpos($saved[0], '>GitHub</a>') !== false);
 $db = bt_db('YES', 0);
 (new ScriptedInstaller($db, new BtErrors()))->doUninstall();
-check('with the group already gone, it still drops the tables and stray settings', count($db->matching('DROP TABLE IF EXISTS')) === 8 && count($db->matching("configuration_key LIKE 'BOT")) === 1);
+check('with the group already gone, it still drops the tables and stray settings', count($db->matching('DROP TABLE IF EXISTS')) === 9 && count($db->matching("configuration_key LIKE 'BOT")) === 1);
 
 bt_done('installer behaves');

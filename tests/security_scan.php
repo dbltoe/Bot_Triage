@@ -101,7 +101,8 @@ check('a country or network code is checked before it goes into a download addre
     strpos($core, "if (!preg_match(\$isCountry ? '/^[A-Z]{2}\$/' : '/^[1-9][0-9]{0,9}\$/', \$code)) {") !== false);
 check('the list downloads run only from the admin page, never for a visitor', strpos($admin, 'BotTriage::syncBlocks(') !== false
     && strpos($gate, 'syncBlocks') === false && strpos($gate, 'fetchBlockSource') === false
-    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'syncBlocks') === false);
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'syncBlocks') === false
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_messages.php'], 'syncBlocks') === false);
 check('certificate checks on, no redirects followed', strpos($core, 'CURLOPT_SSL_VERIFYPEER => true') !== false && strpos($core, 'CURLOPT_SSL_VERIFYHOST => 2') !== false && strpos($core, 'CURLOPT_FOLLOWLOCATION => false') !== false);
 check('short timeouts (3 s to connect, 5 s in all; only the admin\'s list download allows 30)', strpos($core, 'CURLOPT_CONNECTTIMEOUT => 3') !== false
     && strpos($core, 'bool $post = false, int $timeout = 5): array') !== false && strpos($core, 'CURLOPT_TIMEOUT => max(1, $timeout)') !== false
@@ -172,10 +173,11 @@ check('whitelist me refuses while Bot Triage is off, and refuses Cloudflare edge
     preg_match('~\$btMeProblem = static function \(string \$ip\): string \{\s*if \(!BotTriage::enabled\(\)\) \{~', $admin) === 1
     && strpos($admin, 'if (BotTriage::isProxy($ip)) {') !== false
     && strpos($core, "self::ipInList(\$ip, array_merge(\$cf['v4'] ?? [], \$cf['v6'] ?? [], self::trustedProxies()))") !== false);
-check('Zen Cart\'s maintenance list is matched by whole address and never exempts a proxy, and the gate and the signup rules share one check',
+check('Zen Cart\'s maintenance list is matched by whole address and never exempts a proxy, and the gate, the signup rules and the message limits share one check',
     strpos($core, "self::ipInList(\$ip, self::listSetting('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE')) && !self::isProxy(\$ip)") !== false
     && strpos($gate, 'if (BotTriage::exempt($ip)) {') !== false
-    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'if (!BotTriage::exempt($ip)) {') !== false);
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'if (!BotTriage::exempt($ip)) {') !== false
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_messages.php'], '|| BotTriage::exempt($ip)) {') !== false);
 check('the tab is chosen from a fixed list', strpos($admin, "in_array(\$_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true)") !== false);
 check('account ids are cast to int before SQL', strpos($admin, 'if ((int)$btId > 0) {') !== false && strpos($admin, '$btIds[] = (int)$btId;') !== false);
 check('removal re-checks for orders and goes through core\'s Customer::delete()', strpos($admin, 'SELECT COUNT(*) AS n FROM " . TABLE_ORDERS . " WHERE customers_id = " . $btId') !== false

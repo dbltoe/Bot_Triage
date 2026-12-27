@@ -8,8 +8,8 @@
  *
  * Tables (spike S3): the request counters live in a MEMORY table with a BTREE index on the window
  * column, so the per-request write never waits on disk; losing them on a database restart is
- * harmless. If the server doesn't offer MEMORY, they go in InnoDB. Bans, logs, signups and the
- * AbuseIPDB companion rows are InnoDB, because they must survive a restart.
+ * harmless. If the server doesn't offer MEMORY, they go in InnoDB. Bans, logs, signups, message
+ * counts and the AbuseIPDB companion rows are InnoDB, because they must survive a restart.
  *
  * Settings install with Bot Triage switched on but in WATCH mode: it records what it would refuse
  * and refuses nothing until the store owner chooses Enforce.
@@ -24,10 +24,6 @@ if (!defined('IS_ADMIN_FLAG')) {
 
 use Zencart\PluginSupport\ScriptedInstaller as ScriptedInstallBase;
 
-if (!class_exists('BotTriage', false)) {
-    require_once dirname(__DIR__) . '/shared/BotTriage.php';
-}
-
 class ScriptedInstaller extends ScriptedInstallBase
 {
     public const CONFIG_GROUP_TITLE = 'Bot Triage';
@@ -36,9 +32,14 @@ class ScriptedInstaller extends ScriptedInstallBase
 
     public const PLUGIN_KEY = 'BotTriage';
 
+    public const TABLES = [
+        'TABLE_BOT_TRIAGE_COUNTERS', 'TABLE_BOT_TRIAGE_BANS', 'TABLE_BOT_TRIAGE_EVENTS', 'TABLE_BOT_TRIAGE_DEFERRALS', 'TABLE_BOT_TRIAGE_SIGNUPS',
+        'TABLE_BOT_TRIAGE_MESSAGES', 'TABLE_BOT_TRIAGE_IPINFO', 'TABLE_BOT_TRIAGE_BLOCK_SOURCES', 'TABLE_BOT_TRIAGE_BLOCK_RANGES',
+    ];
+
     protected function executeInstall()
     {
-        BotTriage::defineTables();
+        $this->btDefineTables();
         if ($this->btCreateTables() === false) {
             return false;
         }
@@ -62,7 +63,7 @@ class ScriptedInstaller extends ScriptedInstallBase
 
     protected function executeUninstall()
     {
-        BotTriage::defineTables();
+        $this->btDefineTables();
         zen_deregister_admin_pages(self::ADMIN_PAGE_KEYS);
         $groupId = $this->btGetConfigGroupId();
         if ($groupId > 0) {
@@ -70,7 +71,7 @@ class ScriptedInstaller extends ScriptedInstallBase
             $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION_GROUP . " WHERE configuration_group_id = " . $groupId);
         }
         $this->executeInstallerSql("DELETE FROM " . TABLE_CONFIGURATION . " WHERE configuration_key LIKE 'BOT\\_TRIAGE\\_%'");
-        foreach (['TABLE_BOT_TRIAGE_COUNTERS', 'TABLE_BOT_TRIAGE_BANS', 'TABLE_BOT_TRIAGE_EVENTS', 'TABLE_BOT_TRIAGE_DEFERRALS', 'TABLE_BOT_TRIAGE_SIGNUPS', 'TABLE_BOT_TRIAGE_IPINFO', 'TABLE_BOT_TRIAGE_BLOCK_SOURCES', 'TABLE_BOT_TRIAGE_BLOCK_RANGES'] as $table) {
+        foreach (self::TABLES as $table) {
             $this->executeInstallerSql("DROP TABLE IF EXISTS " . constant($table));
         }
         $this->btLog('Bot Triage: uninstalled. Its settings, tables and logs were removed; no core file was ever changed.', 'warning');
@@ -79,6 +80,20 @@ class ScriptedInstaller extends ScriptedInstallBase
     }
 
     // ---------------------------------------------------------------- tables
+
+    /**
+     * The table names, from the installer's own list, never from the BotTriage class: during an
+     * upgrade the version being replaced has already loaded its own copy of that class, which
+     * doesn't know a table this version adds.
+     */
+    protected function btDefineTables()
+    {
+        foreach (self::TABLES as $constant) {
+            if (!defined($constant)) {
+                define($constant, DB_PREFIX . strtolower(substr($constant, strlen('TABLE_'))));
+            }
+        }
+    }
 
     protected function btMemoryEngineAvailable()
     {
@@ -172,6 +187,17 @@ class ScriptedInstaller extends ScriptedInstallBase
                 created_at DATETIME NOT NULL,
                 PRIMARY KEY (id),
                 KEY idx_bt_customer (customers_id),
+                KEY idx_bt_network (network, created_at),
+                KEY idx_bt_created (created_at)
+            ) ENGINE=InnoDB",
+            // Contact Us and Ask a Question messages sent, for the daily limits: never who or what.
+            "CREATE TABLE IF NOT EXISTS " . TABLE_BOT_TRIAGE_MESSAGES . " (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                ip_key VARCHAR(45) NOT NULL DEFAULT '',
+                network VARCHAR(50) NOT NULL DEFAULT '',
+                form VARCHAR(16) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL,
+                PRIMARY KEY (id),
                 KEY idx_bt_network (network, created_at),
                 KEY idx_bt_created (created_at)
             ) ENGINE=InnoDB",
@@ -331,6 +357,10 @@ class ScriptedInstaller extends ScriptedInstallBase
                 'A new account is refused (in enforce mode) unless the visitor was shown the form, on the Create Account or Login page, at least this many seconds before sending it. Scripts that send the form without loading it are caught. 0 = off.', 175),
             $key('BOT_TRIAGE_SIGNUP_QUIET', 'Refuse Signups Quietly', 'false',
                 '<strong>false</strong>: a refused signup is told why and what to do (turn off a VPN, reload the page, try tomorrow). <strong>true</strong>: it sees Zen Cart\'s own "your account request has been submitted for review" instead, which tells a bot nothing, but a real customer who is caught won\'t know to contact you. Either way no account is created.', 177, $this->btSelect(['true', 'false'])),
+            $key('BOT_TRIAGE_MESSAGE_MAX_PER_IP', 'Messages per Address per Day', '5',
+                'Contact Us and Ask a Question messages, counted together, that one address may send in 24 hours. Over the limit (in enforce mode), the message isn\'t sent and the visitor is told so. 0 = no limit.', 178),
+            $key('BOT_TRIAGE_MESSAGE_MAX_PER_NETWORK', 'Messages per Network per Day', '20',
+                'The same messages from one network (IPv4 /24, IPv6 /48) in 24 hours, for spam spread over neighboring addresses. 0 = no limit.', 179),
             $key('BOT_TRIAGE_ABUSEIPDB_LOOKUP', 'Use AbuseIPDB for the Network Check', 'true',
                 'When the AbuseIPDB plugin is installed with an API key, also ask AbuseIPDB whether a signup comes from a datacenter (one lookup per signup attempt, cached 7 days). Bot Triage\'s own shipped list is always used.', 180, $this->btSelect(['true', 'false'])),
             $key('BOT_TRIAGE_ABUSEIPDB_REPORT', 'Report Abusers to AbuseIPDB', 'false',
