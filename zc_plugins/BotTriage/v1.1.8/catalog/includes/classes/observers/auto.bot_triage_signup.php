@@ -91,7 +91,7 @@ class zcObserverBotTriageSignup extends base
         $reason = '';
         $datacenter = '';
         $blocked = '';
-        if (!BotTriage::ipInList($ip, BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) {
+        if (!BotTriage::exempt($ip)) {
             // Countries and networks the owner listed: refused at signup whichever "Applies To" is chosen.
             foreach (['country', 'network'] as $kind) {
                 $code = BotTriage::blockedBy($ip, $kind);

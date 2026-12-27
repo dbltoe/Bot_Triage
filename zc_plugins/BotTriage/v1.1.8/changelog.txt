@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.8 (2026-12-26)
+
+- New: Bot Triage never counts, checks or refuses the addresses in Zen Cart's own Down For Maintenance (exclude this IP-Address) setting (Configuration > Website Maintenance). If your address is already there, you don't need to whitelist it, and the Status tab says so. A proxy's address on that list is ignored, since it would let everyone behind the proxy through.
+- Fixed: the two cart rules (the Buy Now referer guard and the guest cart limit) now skip whitelisted addresses too. Until now they still applied to them, although the whitelist is described as never checked or refused.
+- No settings or database tables change.
+
 ## 1.1.7 (2026-12-26)
 
 - Fixed: request values sent in an unexpected form no longer log PHP warnings. Bot Triage now treats any such value as empty, on the storefront and on its admin page.

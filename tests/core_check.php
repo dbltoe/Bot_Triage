@@ -13,6 +13,8 @@ define('BOT_TRIAGE_PROXY_MODE', 'custom');
 define('BOT_TRIAGE_PROXY_CUSTOM', "10.0.0.0/8\n 2400:cb00::/32 , not-an-ip");
 define('BOT_TRIAGE_WHITELIST', '203.0.113.0/24, 2001:db8::1');
 define('BOT_TRIAGE_SECRET', 'test-secret-123');
+// Zen Cart's own list: its install text, two addresses, a trusted proxy (10/8 above) and a Cloudflare edge.
+define('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE', 'your IP (ADMIN), 198.51.100.45 2001:db8:5::9,10.1.2.3,173.245.48.7');
 // The newest version folder, as _bootstrap.php's bt_plugin_dir() picks it.
 $btCores = glob(__DIR__ . '/../zc_plugins/BotTriage/v*/shared/BotTriage.php');
 usort($btCores, static function ($a, $b) {
@@ -104,6 +106,18 @@ $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('198.51.100.7'), time()
 $check('cookie expired', BotTriage::passCookieValid('198.51.100.7'), false);
 $_COOKIE['bt_pass'] = BotTriage::signPass(BotTriage::key('2001:db8:aa:bb::1'), $exp);
 $check('cookie same /64', BotTriage::passCookieValid('2001:db8:aa:bb::99'), true);
+// Zen Cart's Down For Maintenance (exclude this IP-Address) list exempts whole addresses, never a proxy's.
+$check('the install text on the maintenance list is dropped', BotTriage::listSetting('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE'), ['198.51.100.45', '2001:db8:5::9', '10.1.2.3', '173.245.48.7']);
+$check('an address on the maintenance list is exempt', BotTriage::exempt('198.51.100.45'), true);
+$check('an IPv6 address on it is exempt, however it is written', BotTriage::exempt('2001:0db8:5:0::9'), true);
+$check('part of a listed address is not a match', BotTriage::exempt('198.51.100.4'), false);
+$check('an address holding a listed one is not a match', BotTriage::exempt('198.51.100.45.1'), false);
+$check('a trusted proxy on it is not exempt', BotTriage::exempt('10.1.2.3'), false);
+$check('a Cloudflare edge on it is not exempt', BotTriage::exempt('173.245.48.7'), false);
+$check('the whitelist still exempts', BotTriage::exempt('203.0.113.9'), true);
+$check('a whitelisted address is not reported as on the maintenance list', BotTriage::onMaintenanceList('203.0.113.9'), false);
+$check('anyone else is not exempt', BotTriage::exempt('192.0.2.1'), false);
+
 // A request value sent as a list counts as empty, with nothing logged.
 $btWarned = [];
 set_error_handler(static function ($no, $str) use (&$btWarned) { $btWarned[] = $str; return true; });

@@ -81,8 +81,7 @@ $btMeProblem = static function (string $ip): string {
     if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
         return BT_NO_ADDRESS;
     }
-    $cf = BotTriage::data('cloudflare');
-    if (BotTriage::ipInList($ip, array_merge($cf['v4'] ?? [], $cf['v6'] ?? [], BotTriage::trustedProxies()))) {
+    if (BotTriage::isProxy($ip)) {
         return BT_WHITELIST_ME_PROXY;
     }
     return '';
@@ -390,6 +389,8 @@ if ($btTab === 'status') {
         $btMeNote = '';
     } elseif (BotTriage::ipInList($btMe, BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) {
         $btMeNote = BT_ON_WHITELIST;
+    } elseif (BotTriage::onMaintenanceList($btMe)) {
+        $btMeNote = BT_ON_MAINTENANCE_LIST;
     } else {
         $btMeNote = zen_draw_form('bt_whitelist_me', FILENAME_BOT_TRIAGE, 'tab=status&action=whitelist_me', 'post')
             . '<button type="submit" class="btn btn-default btn-sm">' . BT_BUTTON_WHITELIST_ME . '</button> '
@@ -550,7 +551,7 @@ if ($btTab === 'lists') {
     echo zen_draw_form('bt_lists', FILENAME_BOT_TRIAGE, 'tab=lists&action=save_lists', 'post');
     // Each heading is also the field's label (a label inside the heading), and the line under it
     // is the field's description.
-    echo '<div class="row"><div class="col-sm-6"><h2><label for="bt-whitelist">Whitelist</label></h2><p id="bt-whitelist-help">Never counted, checked or refused.</p>'
+    echo '<div class="row"><div class="col-sm-6"><h2><label for="bt-whitelist">Whitelist</label></h2><p id="bt-whitelist-help">Never counted, checked or refused. ' . BT_MAINTENANCE_LIST_HELP . '</p>'
         . '<textarea name="whitelist" id="bt-whitelist" aria-describedby="bt-whitelist-help" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) . '</textarea></div>'
         . '<div class="col-sm-6"><h2><label for="bt-blocklist">Block List</label></h2><p id="bt-blocklist-help">Always refused (enforce mode).</p>'
         . '<textarea name="blocklist" id="bt-blocklist" aria-describedby="bt-blocklist-help" rows="10" class="form-control">' . $btH(implode("\n", BotTriage::listSetting('BOT_TRIAGE_BLOCKLIST'))) . '</textarea></div></div>'

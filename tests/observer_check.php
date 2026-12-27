@@ -22,6 +22,7 @@ define('BOT_TRIAGE_SIGNUP_MAX_PER_NETWORK', $mode === 'relaxed' ? '0' : '10');
 define('BOT_TRIAGE_SIGNUP_MIN_SECONDS', $mode === 'relaxed' ? '0' : '3');
 define('BOT_TRIAGE_SIGNUP_QUIET', $mode === 'quiet' ? 'true' : 'false');
 define('BOT_TRIAGE_WHITELIST', '20.0.0.99');
+define('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE', 'your IP (ADMIN), 20.0.0.98');
 // "blocked": a country and a network listed, for signups only (the default Applies To).
 define('BOT_TRIAGE_BLOCKED_COUNTRIES', $mode === 'blocked' ? 'PH' : '');
 define('BOT_TRIAGE_BLOCKED_NETWORKS', $mode === 'blocked' ? 'AS64500' : '');
@@ -126,6 +127,10 @@ if ($mode === 'enforce') {
     check('sent 3 seconds after: accepted', $error === false && strpos(bt_attempt_row($db), "'accepted'") !== false);
     [$error] = bt_signup('20.0.0.99', 0, 0, false, 42, [], [], null);
     check('a whitelisted address never needs the form shown', $error === false);
+    [$error] = bt_signup('20.0.0.98', 0, 0, false, 42, [], [], null);
+    check('nor does an address on Zen Cart\'s maintenance list, even on a hosting network', $error === false);
+    [$error] = bt_signup('20.0.0.9', 0, 0, false, 42, [], [], null);
+    check('part of an address on that list gets no exemption', $error === true);
 
     section('when the form counts as shown');
     $GLOBALS['db'] = new BtDb();

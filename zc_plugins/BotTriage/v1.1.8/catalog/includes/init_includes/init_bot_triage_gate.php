@@ -121,8 +121,8 @@ BotTriage::defineTables();
         return;
     }
 
-    // 3. Whitelist.
-    if (BotTriage::ipInList($ip, BotTriage::listSetting('BOT_TRIAGE_WHITELIST'))) {
+    // 3. Whitelist, or Zen Cart's own Down For Maintenance (exclude this IP-Address) list.
+    if (BotTriage::exempt($ip)) {
         return;
     }
 

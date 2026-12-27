@@ -140,6 +140,8 @@ Tools > Bot Triage > Status is the checklist. It shows your address as Bot Triag
 
 Beside your address is an **Add My Address to the Whitelist** button. It adds the address this admin page sees (an IPv6 address as its /64) to the whitelist and lifts any ban on it, so an owner the storefront turned away can get back in. It isn't offered while Bot Triage is switched off, and it refuses an address that belongs to a proxy (a Cloudflare edge, or one of your trusted proxies), since that would let everyone behind the proxy through. For other ways back in, see If You're Locked Out in the README.
 
+The button isn't needed for an address in **Down For Maintenance (exclude this IP-Address)** (Configuration > Website Maintenance), Zen Cart's own list of addresses that can use the store while it's down. Bot Triage never counts, checks or refuses those addresses, and the Status tab says so when yours is one of them. Each address has to match in full. A proxy's address on that list is ignored. If your provider changes your address, take the old one off that list.
+
 It also checks **Show Newsletter Checkbox** (Configuration > Customer Details). If it's set to 2, the box is pre-checked, so every bot account joins your mailing list; set it to 1 (Display Unchecked).
 
 ## Outside Services

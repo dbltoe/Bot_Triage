@@ -31,6 +31,7 @@ define('BOT_TRIAGE_BLOCKED_COUNTRIES', in_array($mode, ['country-watch', 'countr
 define('BOT_TRIAGE_BLOCKED_COUNTRIES_SCOPE', $mode === 'country-signups' ? 'signups' : 'storewide');
 define('BOT_TRIAGE_WHITELIST', '198.51.100.0/24');
 define('BOT_TRIAGE_BLOCKLIST', '192.0.2.66');
+define('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE', 'your IP (ADMIN), 192.0.2.145');
 define('BOT_TRIAGE_SECRET', 'gate-check-secret');
 // The limits are left to their defaults: 20 / 60 pages, 60 / 120 ajax.php.
 
@@ -115,6 +116,21 @@ if ($mode === 'watch') {
     check('watch mode never bans', bt_gate(VISITOR, true, ['a_count' => 61, 'am_count' => 121])->matching('zen_bot_triage_bans (') === []);
     check('ajax counts never trip the page limits', bt_events(bt_gate(VISITOR, false, ['b_count' => 5, 'm_count' => 5, 'a_count' => 500, 'am_count' => 900])) === []);
 
+    section('the buy_now guard (watch mode: recorded, never refused)');
+    $buyNow = static function ($ip) {
+        bt_gate($ip, false);
+        $db = new BtDb();
+        $GLOBALS['db'] = $db;
+        $_GET['action'] = 'buy_now';
+        include bt_plugin_dir() . '/catalog/includes/init_includes/init_bot_triage_cart.php';
+        unset($_GET['action']);
+        return count($db->matching("('would_refuse', 'buy_now_referer'"));
+    };
+    check('a buy_now link from nowhere is recorded', $buyNow(VISITOR) === 1);
+    check('not from a whitelisted address', $buyNow('198.51.100.7') === 0);
+    check('nor from an address on Zen Cart\'s maintenance list', $buyNow('192.0.2.145') === 0);
+    check('part of an address on that list gets no exemption', $buyNow('192.0.2.14') === 1);
+
     section('the page limits');
     $ev = bt_events(bt_gate(VISITOR, false, ['b_count' => 21, 'm_count' => 21]));
     check('more than 20 in 10 seconds: would_refuse burst_limit', count($ev) === 1 && strpos($ev[0], "('would_refuse', 'burst_limit'") !== false);
@@ -124,6 +140,8 @@ if ($mode === 'watch') {
 
     section('who is never counted');
     check('a whitelisted address touches no table', bt_gate('198.51.100.7', true, ['a_count' => 999])->log === []);
+    check('an address on Zen Cart\'s maintenance list touches no table', bt_gate('192.0.2.145', true, ['a_count' => 999])->log === []);
+    check('part of an address on that list is counted like anyone else', bt_counter_write(bt_gate('192.0.2.14', false)) !== '');
     check('Googlebot, by Google\'s own published list, touches no table', bt_gate('66.249.66.1', false, ['b_count' => 999])->log === []);
     $db = bt_gate('192.0.2.66', false);
     check('a block-listed address is recorded (would_refuse blocklist) and not counted', count($db->matching("('would_refuse', 'blocklist'")) === 1 && bt_counter_write($db) === '');
@@ -188,6 +206,7 @@ if ($mode === 'watch') {
     $_SERVER['SERVER_ADDR'] = '198.51.100.250';
     check('another address on a server with a different address is still refused', count(bt_events(bt_gate(VISITOR, false, [], 0, bt_ph_row()))) === 1);
     unset($_SERVER['SERVER_ADDR']);
+    check('an address on Zen Cart\'s maintenance list is never looked up', bt_gate('192.0.2.145', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
     check('a whitelisted address is never looked up', bt_gate('198.51.100.7', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
     check('nor is a search engine (Googlebot, by its published list)', bt_gate('66.249.66.1', false, [], 0, bt_ph_row())->matching('block_ranges') === []);
     check('the network list is empty, so it is never looked up', bt_gate(VISITOR, false)->matching("kind = 'network'") === []);

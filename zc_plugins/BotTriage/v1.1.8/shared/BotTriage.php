@@ -22,7 +22,7 @@ if (!class_exists('BotTriage', false)) {
 
     class BotTriage
     {
-        const VERSION = '1.1.7';
+        const VERSION = '1.1.8';
 
         /** Set when this request carried a valid Turnstile pass; read by the AbuseIPDB companion. */
         public static $verifiedThisRequest = false;
@@ -153,6 +153,28 @@ if (!class_exists('BotTriage', false)) {
                 }
             }
             return false;
+        }
+
+        /** A Cloudflare edge or one of the trusted proxies: exempting one would let everyone behind it through. */
+        public static function isProxy(string $ip): bool
+        {
+            $cf = self::data('cloudflare');
+            return self::ipInList($ip, array_merge($cf['v4'] ?? [], $cf['v6'] ?? [], self::trustedProxies()));
+        }
+
+        /**
+         * On Zen Cart's own Down For Maintenance (exclude this IP-Address) list. Whole addresses are
+         * matched here; the text the setting holds at install isn't an address, so it's dropped.
+         */
+        public static function onMaintenanceList(string $ip): bool
+        {
+            return self::ipInList($ip, self::listSetting('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE')) && !self::isProxy($ip);
+        }
+
+        /** Never counted, checked or refused: on the whitelist, or on Zen Cart's maintenance list. */
+        public static function exempt(string $ip): bool
+        {
+            return self::ipInList($ip, self::listSetting('BOT_TRIAGE_WHITELIST')) || self::onMaintenanceList($ip);
         }
 
         private static function sameNetwork(string $a, string $b, int $bits): bool

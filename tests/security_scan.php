@@ -170,7 +170,12 @@ if (preg_match('~if \(\$btIsPost && \$btAction === \'whitelist_me\'\) \{(.*?)\n\
 }
 check('whitelist me refuses while Bot Triage is off, and refuses Cloudflare edges and trusted proxies',
     preg_match('~\$btMeProblem = static function \(string \$ip\): string \{\s*if \(!BotTriage::enabled\(\)\) \{~', $admin) === 1
-    && strpos($admin, "BotTriage::ipInList(\$ip, array_merge(\$cf['v4'] ?? [], \$cf['v6'] ?? [], BotTriage::trustedProxies()))") !== false);
+    && strpos($admin, 'if (BotTriage::isProxy($ip)) {') !== false
+    && strpos($core, "self::ipInList(\$ip, array_merge(\$cf['v4'] ?? [], \$cf['v6'] ?? [], self::trustedProxies()))") !== false);
+check('Zen Cart\'s maintenance list is matched by whole address and never exempts a proxy, and the gate and the signup rules share one check',
+    strpos($core, "self::ipInList(\$ip, self::listSetting('EXCLUDE_ADMIN_IP_FOR_MAINTENANCE')) && !self::isProxy(\$ip)") !== false
+    && strpos($gate, 'if (BotTriage::exempt($ip)) {') !== false
+    && strpos($code['catalog/includes/classes/observers/auto.bot_triage_signup.php'], 'if (!BotTriage::exempt($ip)) {') !== false);
 check('the tab is chosen from a fixed list', strpos($admin, "in_array(\$_GET['tab'], ['status', 'activity', 'bans', 'lists', 'signups', 'suspects'], true)") !== false);
 check('account ids are cast to int before SQL', strpos($admin, 'if ((int)$btId > 0) {') !== false && strpos($admin, '$btIds[] = (int)$btId;') !== false);
 check('removal re-checks for orders and goes through core\'s Customer::delete()', strpos($admin, 'SELECT COUNT(*) AS n FROM " . TABLE_ORDERS . " WHERE customers_id = " . $btId') !== false

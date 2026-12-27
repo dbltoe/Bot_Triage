@@ -1,6 +1,6 @@
 # Bot Triage
 
-Version 1.1.7 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
+Version 1.1.8 · Zen Cart 1.5.8 through 3.0.0 · PHP 7.4 through 8.5 · GPL v2 · by myZenCartZone.com (dbltoe)
 
 Bot Triage stops fake-cart and flood bots before they cost your store anything. It checks every storefront request before Zen Cart starts a session, so a refused bot never fills your sessions table, never reaches the cart and never sees a page. It's free, and it works on its own or together with the AbuseIPDB plugin and the free Cloudflare Turnstile plugin.
 
@@ -29,7 +29,7 @@ Bot Triage stops fake-cart and flood bots before they cost your store anything. 
 
 1. Copy the `zc_plugins/BotTriage` folder into your store's `zc_plugins` folder.
 2. In the admin, go to Modules > Plugin Manager, select Bot Triage and click Install.
-3. Go to Configuration > Bot Triage. If your store is behind Cloudflare, set **Proxy in Front of This Store** to cloudflare. Add your own office address to the **Whitelist**.
+3. Go to Configuration > Bot Triage. If your store is behind Cloudflare, set **Proxy in Front of This Store** to cloudflare. Add your own office address to the **Whitelist**, unless it's already in Zen Cart's own Down For Maintenance (exclude this IP-Address) setting, which counts too.
 4. Leave **Mode** on watch for a few days and check Tools > Bot Triage, Activity tab.
 5. When the would-refuse list shows only bots, set **Mode** to enforce.
 
@@ -52,7 +52,7 @@ All settings are under Configuration > Bot Triage.
 | Ban Length (Minutes) | 30 | How long a crossed limit lasts |
 | When a Limit Is Crossed | challenge | challenge (needs Turnstile keys) or refuse |
 | Human Check Lasts (Minutes) | 30 | How long a passed check is trusted |
-| Whitelist | (empty) | Never counted or refused |
+| Whitelist | (empty) | Never counted or refused. Neither are the addresses in Zen Cart's Down For Maintenance (exclude this IP-Address) setting |
 | Block List | (empty) | Always refused |
 | Blocked Countries | (empty) | Two-letter codes; save them on Tools > Bot Triage > Lists |
 | Blocked Countries Apply To | signups | signups or storewide |
@@ -97,6 +97,7 @@ Set **Proxy in Front of This Store** to cloudflare, or to custom with your proxy
 Bot Triage only refuses storefront pages. It never refuses your admin, so if the storefront turns you away, log in to the admin and do one of these:
 
 - **Tools > Bot Triage, Status tab:** click **Add My Address to the Whitelist**. Your address then goes through every check, and any ban on it is lifted.
+- **Configuration > Website Maintenance:** add your address to **Down For Maintenance (exclude this IP-Address)**, Zen Cart's own list of addresses that can use the store while it's down. Bot Triage never checks the addresses on it, so if yours is already there, Bot Triage won't lock you out.
 - **Configuration > Bot Triage:** set **Enable Bot Triage?** to false to switch everything off, or set **Mode** to watch to keep recording without refusing anyone.
 
 If you can't reach the admin either, Bot Triage isn't what's blocking you (see below). To switch it off anyway, run this one line in phpMyAdmin on the store's database. Replace `zen_` with your store's table prefix, which is `DB_PREFIX` in `includes/configure.php` (on many stores it's empty, so the table is just `configuration`):

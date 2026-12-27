@@ -8,11 +8,11 @@
 
 ## Install
 
-1. Upload `zc_plugins/BotTriage/v1.1.7/` to your store's `zc_plugins/BotTriage/v1.1.7/`.
+1. Upload `zc_plugins/BotTriage/v1.1.8/` to your store's `zc_plugins/BotTriage/v1.1.8/`.
 2. Admin > Modules > Plugin Manager > Bot Triage > **Install**.
 3. Open **Configuration > Bot Triage** (the **Settings** button in the plugin's Plugin Manager panel goes there too) and check two things:
    - **Proxy in Front of This Store.** If your store runs through Cloudflare, set it to cloudflare. If it's behind another proxy or load balancer, set it to custom and list that proxy's addresses under **Custom Proxy Addresses**. If you're not sure, open Tools > Bot Triage first: the Status tab shows your address as Bot Triage sees it. If that isn't your own address, there's a proxy in front of the store.
-   - **Whitelist.** Add your own office or home address, so you're never counted while you work on the store.
+   - **Whitelist.** Add your own office or home address, so you're never counted while you work on the store. If it's already in Configuration > Website Maintenance > Down For Maintenance (exclude this IP-Address), you can skip this: Bot Triage never checks the addresses there either.
 4. Leave **Mode** on watch.
 
 Bot Triage installs in **Watch mode**. It records what it would refuse, under Tools > Bot Triage > Activity, and refuses nothing. It's safe to install on a live store.

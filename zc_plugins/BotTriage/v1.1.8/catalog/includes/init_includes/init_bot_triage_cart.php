@@ -32,6 +32,9 @@ if (!class_exists('BotTriage', false)) {
         return;
     }
     $ip = BotTriage::clientIp();
+    if (BotTriage::exempt($ip)) {
+        return;   // on the whitelist, or on Zen Cart's own maintenance list
+    }
 
     // 1. buy_now referer guard, only where core lacks it.
     $zcVersion = (defined('PROJECT_VERSION_MAJOR') ? PROJECT_VERSION_MAJOR : '0') . '.' . (defined('PROJECT_VERSION_MINOR') ? PROJECT_VERSION_MINOR : '0');

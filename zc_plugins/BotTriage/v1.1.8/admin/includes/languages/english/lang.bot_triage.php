@@ -30,6 +30,8 @@ return [
     'BT_BUTTON_WHITELIST_ME' => 'Add My Address to the Whitelist',
     'BT_WHITELIST_ME_HELP' => 'If the storefront turns you away, this lets your address through every check and lifts any ban on it.',
     'BT_ON_WHITELIST' => 'On the whitelist.',
+    'BT_ON_MAINTENANCE_LIST' => 'On Zen Cart\'s Down For Maintenance (exclude this IP-Address) list, so Bot Triage never checks it.',
+    'BT_MAINTENANCE_LIST_HELP' => 'Neither are the addresses in Configuration &gt; Website Maintenance &gt; Down For Maintenance (exclude this IP-Address).',
     'BT_WHITELISTED_ME' => 'Added %s to the whitelist, and lifted any ban on it.',
     'BT_ALREADY_WHITELISTED' => '%s is already on the whitelist.',
     'BT_NO_ADDRESS' => 'Bot Triage couldn\'t read your address, so nothing was added.',
